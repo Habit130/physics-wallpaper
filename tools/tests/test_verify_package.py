@@ -236,9 +236,10 @@ class LocalAssetTest(VerifierTestCase):
         (self.pkg / "index.html").write_text(html)
         self.assertPasses()
 
-    def test_import_inside_css_comment_is_ignored(self):
+    def test_import_inside_css_comment_is_still_checked(self):
+        # Comments are scanned on purpose: skipping them risks hiding real references.
         (self.pkg / "style.css").write_text('/* @import "old.css"; */\ncanvas {}\n')
-        self.assertPasses()
+        self.assertFailsWith("old.css")
 
     def test_comment_marker_inside_css_string_does_not_hide_references(self):
         (self.pkg / "style.css").write_text(

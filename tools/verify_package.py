@@ -179,58 +179,16 @@ class ReferenceCollector(html.parser.HTMLParser):
 
 
 def css_references(css):
-    """Local or remote references in CSS: every url() and every @import "..." string,
-    outside comments."""
-    css = strip_css_comments(css)
+    """Local or remote references in CSS: every url() and every @import "..." string.
+
+    Comments are scanned too, on purpose: a commented-out reference is still
+    checked (fail closed), and no comment parsing can hide a real reference.
+    """
     return [
         match.group(2).strip()
         for pattern in (CSS_URL, CSS_IMPORT_STRING)
         for match in pattern.finditer(css)
     ]
-
-
-def strip_css_comments(css):
-    """Remove /* */ comments the way CSS does: never inside a quoted string or
-    an unquoted url(...), and never at a backslash-escaped character. An
-    unterminated comment is kept, so its references are still checked."""
-    out = []
-    pos, end = 0, len(css)
-    while pos < end:
-        char = css[pos]
-        if char == "\\":
-            out.append(css[pos:pos + 2])
-            pos += 2
-        elif char in "\"'":
-            close = pos + 1
-            while close < end and css[close] != char:
-                close += 2 if css[close] == "\\" else 1
-            out.append(css[pos:close + 1])
-            pos = close + 1
-        elif css.startswith("/*", pos):
-            close = css.find("*/", pos + 2)
-            if close == -1:
-                out.append(css[pos:])
-                break
-            out.append(" ")
-            pos = close + 2
-        elif css[pos:pos + 4].lower() == "url(":
-            start = pos + 4
-            while start < end and css[start].isspace():
-                start += 1
-            if start < end and css[start] in "\"'":
-                out.append(css[pos:start])
-                pos = start
-            else:
-                close = start
-                while close < end and css[close] != ")":
-                    close += 2 if css[close] == "\\" else 1
-                close = min(close + 1, end)
-                out.append(css[pos:close])
-                pos = close
-        else:
-            out.append(char)
-            pos += 1
-    return "".join(out)
 
 
 def srcset_urls(srcset):
