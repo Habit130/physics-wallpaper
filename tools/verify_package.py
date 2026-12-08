@@ -22,6 +22,8 @@ CSS_IMPORT_STRING = re.compile(r"""@import\s*(?:"([^"]*)"|'([^']*)')""", re.IGNO
 HTML_SUFFIXES = (".html", ".htm")
 REMOTE_SCHEMES = ("http", "https", "ws", "wss", "ftp")
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
+# User property types a web wallpaper may declare under "general": {"properties": ...}.
+PROPERTY_TYPES = ("combo", "slider", "bool", "textinput", "color")
 
 # Every package in this repository derives from this pinned upstream commit.
 UPSTREAM_REPOSITORY = "https://github.com/PavelDoGreat/WebGL-Fluid-Simulation"
@@ -146,12 +148,97 @@ def manifest_file(package, manifest, key, problems, suffixes):
     return path
 
 
+def check_properties(manifest, problems):
+    """Check the user properties under "general": {"properties": {...}}, when present."""
+    general = manifest.get("general")
+    if general is None:
+        return
+    if not isinstance(general, dict):
+        problems.append(f'{MANIFEST}: "general" must be a JSON object')
+        return
+    properties = general.get("properties")
+    if properties is None:
+        return
+    if not isinstance(properties, dict):
+        problems.append(f'{MANIFEST}: "general" "properties" must be a JSON object of named properties')
+        return
+    for name, prop in properties.items():
+        where = f'{MANIFEST}: property "{name}"'
+        if not isinstance(prop, dict):
+            problems.append(f"{where} must be a JSON object")
+            continue
+        kind = prop.get("type")
+        if kind not in PROPERTY_TYPES:
+            problems.append(f'{where} has unsupported type {kind!r} (one of {", ".join(PROPERTY_TYPES)})')
+            continue
+        if "value" not in prop:
+            problems.append(f'{where} needs a default "value"')
+            continue
+        value = prop["value"]
+        if kind == "combo":
+            check_combo(prop, where, problems)
+        elif kind == "slider":
+            bounds = (prop.get("min"), value, prop.get("max"))
+            if not all(is_number(number) for number in bounds) or not bounds[0] <= value <= bounds[2]:
+                problems.append(f'{where} needs numeric "min" <= "value" <= "max"')
+        elif kind == "bool" and not isinstance(value, bool):
+            problems.append(f"{where} default must be true or false")
+        elif kind == "textinput" and not isinstance(value, str):
+            problems.append(f"{where} default must be a string")
+        elif kind == "color" and not is_color(value):
+            problems.append(f'{where} default must be three numbers from 0 to 1, as "r g b"')
+
+
+def is_color(value):
+    """A Wallpaper Engine color: three space-separated numbers from 0 to 1."""
+    if not isinstance(value, str):
+        return False
+    parts = value.split()
+    try:
+        channels = [float(part) for part in parts]
+    except ValueError:
+        return False
+    return len(channels) == 3 and all(0.0 <= channel <= 1.0 for channel in channels)
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def same_json_value(a, b):
+    """JSON equality: numbers by value, everything else by type and value ("1" is not 1)."""
+    if is_number(a) and is_number(b):
+        return a == b
+    return type(a) is type(b) and a == b
+
+
+def check_combo(prop, where, problems):
+    options = prop.get("options")
+    if not isinstance(options, list) or not options:
+        problems.append(f'{where} needs a non-empty "options" list')
+        return
+    values = []
+    for index, option in enumerate(options, start=1):
+        if (
+            not isinstance(option, dict)
+            or not isinstance(option.get("label"), str)
+            or not isinstance(option.get("value"), (str, int, float, bool))
+        ):
+            problems.append(f'{where} option {index} needs a "label" and a "value"')
+            return
+        values.append(option["value"])
+    default = prop["value"]
+    if not any(same_json_value(default, value) for value in values):
+        problems.append(f'{where} default {json.dumps(default)} is not one of its options')
+
+
 def check_manifest(package, manifest, problems):
     """Check required manifest fields; return the entry HTML path if usable."""
     if manifest.get("type") != "web":
         problems.append(f'{MANIFEST}: "type" must be "web"')
     non_empty_string(manifest, "title", problems)
     non_empty_string(manifest, "description", problems)
+    check_properties(manifest, problems)
     manifest_file(package, manifest, "preview", problems, IMAGE_SUFFIXES)
     return manifest_file(package, manifest, "file", problems, HTML_SUFFIXES)
 
