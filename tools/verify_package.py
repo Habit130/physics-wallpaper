@@ -66,6 +66,17 @@ REMOTE_URL = re.compile(
     r"\b(?:https?|wss?|ftp)://[^\s'\"<>)]+|(?<=['\"`])//[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s'\"<>)]*",
     re.IGNORECASE,
 )
+# Unquoted CSS url(//host/...): protocol-relative without a quote before it.
+CSS_REMOTE_URL = re.compile(r"url\(\s*(//[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s'\"<>)]*)", re.IGNORECASE)
+# file: URLs reach outside the package; `file:/` so a JS key such as `file:` is not matched.
+FILE_URL = re.compile(r"\bfile:/[^\s'\"<>)]*", re.IGNORECASE)
+# String literals a script loads at runtime: the first argument of a call whose name
+# starts with "load", or contains "Load", "Texture", "Image" or "Fetch" (any case for
+# the last three), or a value assigned to `.src`. `downloadURI('x.png')` is not a load.
+JS_ASSET = re.compile(
+    r"""(?:\b(?:load\w*|\w*Load\w*|\w*(?:[Tt]exture|[Ii]mage|[Ff]etch)\w*)\s*\(|\.src\s*=)"""
+    r"""\s*(['"`])([^'"`]+)\1"""
+)
 TRACKING_PATTERNS = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
@@ -252,7 +263,8 @@ def check_references(package, base_dir, references, problems, source):
 
 def check_local_assets(package, entry, problems):
     """Check every local file the entry HTML references, following stylesheets
-    (and their imports and url() assets) to any depth."""
+    (and their imports and url() assets) to any depth, and the assets its
+    scripts load (see JS_ASSET), which resolve against the entry HTML."""
     root = package.resolve()
     collector = ReferenceCollector()
     collector.feed(entry.read_text(encoding="utf-8", errors="replace"))
@@ -263,18 +275,16 @@ def check_local_assets(package, entry, problems):
     seen = set()
     while pending:
         path = pending.pop()
-        if path.suffix.lower() != ".css" or path in seen:
+        suffix = path.suffix.lower()
+        if suffix not in (".css", ".js", ".mjs") or path in seen:
             continue
         seen.add(path)
-        pending.extend(
-            check_references(
-                package,
-                path.parent,
-                css_references(path.read_text(encoding="utf-8", errors="replace")),
-                problems,
-                path.relative_to(root),
-            )
-        )
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if suffix == ".css":
+            base, references = path.parent, css_references(text)
+        else:
+            base, references = entry.parent, [m.group(2) for m in JS_ASSET.finditer(text)]
+        pending.extend(check_references(package, base, references, problems, path.relative_to(root)))
 
 
 def normalized(text):
@@ -311,7 +321,8 @@ def line_of(text, offset):
 
 
 def check_offline(package, problems):
-    """Scan every HTML, JavaScript and CSS file for remote URLs and analytics/promo code.
+    """Scan every HTML, JavaScript and CSS file for remote URLs, file: URLs and
+    analytics/promo code.
 
     Only a license header is exempt: a block comment at the very start of a JS
     or CSS file that holds a license notice (see LICENSE_NOTICE). Every other
@@ -331,6 +342,12 @@ def check_offline(package, problems):
         source = path.relative_to(root)
         for match in REMOTE_URL.finditer(text, exempt_until):
             problems.append(f"{source}:{line_of(text, match.start())}: external URL {match.group(0)}")
+        for match in CSS_REMOTE_URL.finditer(text, exempt_until):
+            problems.append(f"{source}:{line_of(text, match.start())}: external URL {match.group(1)}")
+        for match in FILE_URL.finditer(text, exempt_until):
+            problems.append(
+                f"{source}:{line_of(text, match.start())}: file: URL {match.group(0)} reaches outside the package"
+            )
         for pattern in TRACKING_PATTERNS:
             for match in pattern.finditer(text, exempt_until):
                 problems.append(

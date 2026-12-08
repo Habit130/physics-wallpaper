@@ -294,6 +294,33 @@ class LocalAssetTest(VerifierTestCase):
         (self.pkg / "other.css").write_text('@import "style.css";\n')
         self.assertPasses()
 
+    def test_file_url_reference_fails(self):
+        html = INDEX_HTML.replace("lib.js", "file:///tmp/other.js")
+        (self.pkg / "index.html").write_text(html)
+        self.assertFailsWith("file: URL")
+
+    def test_missing_texture_loaded_by_script_fails(self):
+        (self.pkg / "script.js").write_text("let t = createTextureAsync('gone.png');\n")
+        self.assertFailsWith("gone.png")
+
+    def test_missing_asset_assigned_to_src_by_script_fails(self):
+        (self.pkg / "script.js").write_text("const i = new Image();\ni.src = \"img/gone.png\";\n")
+        self.assertFailsWith("img/gone.png")
+
+    def test_missing_file_fetched_by_script_fails(self):
+        (self.pkg / "script.js").write_text("fetch(`data/gone.json`);\n")
+        self.assertFailsWith("data/gone.json")
+
+    def test_script_loading_existing_asset_passes(self):
+        (self.pkg / "script.js").write_text(
+            "let t = createTextureAsync('noise.png');\nloadImage('./noise.png');\n"
+        )
+        self.assertPasses()
+
+    def test_download_filename_in_script_is_not_an_asset(self):
+        (self.pkg / "script.js").write_text("downloadURI('fluid.png', datauri);\n")
+        self.assertPasses()
+
     def test_reference_outside_package_fails(self):
         (self.pkg.parent / "shared.js").write_text("var x;\n")
         html = INDEX_HTML.replace("lib.js", "../shared.js")
@@ -413,6 +440,14 @@ class OfflineTest(VerifierTestCase):
     def test_line_comment_without_quote_is_not_a_url(self):
         self.append("script.js", "//console.log(img);\n")
         self.assertPasses()
+
+    def test_unquoted_protocol_relative_css_url_in_unreferenced_stylesheet_fails(self):
+        (self.pkg / "unused.css").write_text("body { background: url(//cdn.example.com/i.png); }\n")
+        self.assertFailsWith("external URL")
+
+    def test_file_url_in_script_fails(self):
+        self.append("script.js", "fetch('file:///etc/hosts');\n")
+        self.assertFailsWith("file: URL")
 
     def test_remote_import_in_stylesheet_fails(self):
         self.append("style.css", "@import url(https://fonts.example.com/f.css);\n")

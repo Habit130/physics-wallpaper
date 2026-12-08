@@ -11,11 +11,19 @@ The product is static web wallpaper packages under `wallpapers/`, one directory 
 | Package contract | `python3 tools/verify_package.py wallpapers/*/` | Exit 0 and one `OK` line per package |
 | Verifier unit tests | `python3 -m unittest discover -s tools/tests -v` | Exit 0 and `OK` |
 
-The verifier checks each package's `project.json` (valid JSON, `type` is `web`, non-empty `title` and `description`, existing `file` entry HTML and `preview` image); every local file the entry HTML references (`src`, `srcset`, `href`, `imagesrcset`, `<object data>`, `poster`, CSS `url()` and `@import`, following stylesheets to any depth); the `LICENSE`, which must match the upstream MIT text; and the `UPSTREAM.md` provenance record, whose `Repository:` and `Commit:` lines must name the pinned upstream set in the verifier. It also scans every HTML, JS and CSS file for remote URLs and analytics or promo code. Only a license notice in a block comment at the very start of a JS or CSS file is exempt from that scan. A package built from another upstream commit needs that pin updated in the verifier.
+The verifier checks each package's `project.json` (valid JSON, `type` is `web`, non-empty `title` and `description`, existing `file` entry HTML and `preview` image); every local file the entry HTML references (`src`, `srcset`, `href`, `imagesrcset`, `<object data>`, `poster`, CSS `url()` and `@import`, following stylesheets to any depth), plus the files its scripts load: string literals passed to a call named `load…`, `…Load…`, `…Texture…`, `…Image…` or `…Fetch…`, or assigned to `.src`, resolved against the entry HTML; the `LICENSE`, which must match the upstream MIT text; and the `UPSTREAM.md` provenance record, whose `Repository:` and `Commit:` lines must name the pinned upstream set in the verifier. It also scans every HTML, JS and CSS file for remote URLs (including protocol-relative ones), `file:` URLs, and analytics or promo code. Only a license notice in a block comment at the very start of a JS or CSS file is exempt from that scan. A package built from another upstream commit needs that pin updated in the verifier.
+
+### Supported hosts
+
+| Host | Loading | Status |
+| --- | --- | --- |
+| WallpaperMachine | `file://` in WKWebView with its `allowFileAccessFromFileURLs` and `allowUniversalAccessFromFileURLs` settings | Supported; the dithering texture loads with no console error (pre-merge smoke on PR #6) |
+| Desktop browser | `http://127.0.0.1` through the local server below | Supported; used for the manual browser check |
+| Desktop browser | `file://` opened directly | Not supported: Chrome, and WebKit without the settings above, block the dithering texture (`texImage2D` `SecurityError`) and render with a 1x1 fallback. habit chose this over inlining the texture (PR #6). |
 
 ### Manual browser check
 
-Under `file://`, Chrome blocks the WebGL dithering texture (it logs a `texImage2D` `SecurityError`), and so does WebKit without the file-access settings WallpaperMachine enables. Check in a browser through a local server instead:
+Check in a browser through a local server (see Supported hosts):
 
 1. `python3 -m http.server 8000 --bind 127.0.0.1 -d wallpapers/fluid-baseline`
 2. Open `http://127.0.0.1:8000/` with the developer console open. Pass: full-window fluid with initial splats, the pointer stirs it, no panel or other overlay, no console errors, and no requests outside `127.0.0.1` in the network panel.
