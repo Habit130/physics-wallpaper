@@ -67,11 +67,11 @@
     // in the solver's units (simulation texels per second), dye in density units.
     const TUNING = {
         orbitSeconds: 40,        // one trip round a preset's path
-        force: 420,              // velocity added per second by a full-strength emitter
-        dye: 0.9,                // dye added per second by a full-strength emitter
+        force: 260,              // velocity added per second by a full-strength emitter
+        dye: 2.4,                // dye added per second by a full-strength emitter
         radius: 0.32,            // emitter splat radius (upstream SPLAT_RADIUS units)
         burstForce: 520,         // velocity of each startup burst splat
-        burstDye: 0.7,
+        burstDye: 1.6,
         burstRadius: 0.45,
     };
     // Pointer impulses: velocity per unit of pointer travel (texture coordinates),

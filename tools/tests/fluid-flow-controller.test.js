@@ -298,7 +298,7 @@ test('every preset keeps emitting bounded, finite forcing', () => {
             assert.ok(finite(splat), preset);
             assert.ok(splat.x >= 0 && splat.x <= 1 && splat.y >= 0 && splat.y <= 1, preset + ' stays on screen');
             assert.ok(splat.hue >= 0 && splat.hue <= 1, preset);
-            assert.ok(splat.dye >= 0 && splat.dye <= 1, preset);
+            assert.ok(splat.dye >= 0 && splat.dye <= 2, preset);
             assert.ok(speed(splat) <= 1000 && splat.radius > 0 && splat.radius < 1, preset);
         }
     }
