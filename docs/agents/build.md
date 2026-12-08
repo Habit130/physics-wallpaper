@@ -4,9 +4,29 @@ Initialize records what the generator ran. Maintain this repository-owned file b
 
 ## Commands
 
-There is no runnable product yet.
+The product is static web wallpaper packages under `wallpapers/`, one directory per wallpaper (`wallpapers/fluid-baseline` is the frozen Stage 1 baseline). There is no build step, bundler or package manager. Tools need only macOS system `python3` (3.9 or later, standard library only). Run every command from the repository root.
 
-At Initialize (governance model version 8) the repository held only `README.md`, `AGENTS.md`, a root `CLAUDE.md` and `.gitignore`. No manifest or document listed a build or test command, so the generator ran none. The first PR that adds a runnable product records its working run and check commands here, following [Product smoke](after-merge.md#product-smoke).
+| Check | Command | Passes when |
+| --- | --- | --- |
+| Package contract | `python3 tools/verify_package.py wallpapers/*/` | Exit 0 and one `OK` line per package |
+| Verifier unit tests | `python3 -m unittest discover -s tools/tests -v` | Exit 0 and `OK` |
+
+The verifier checks each package's `project.json` (valid JSON, `type` is `web`, non-empty `title` and `description`, existing `file` entry HTML and `preview` image), every local file the entry HTML and its stylesheets reference, the MIT `LICENSE` and the `UPSTREAM.md` provenance record (`Repository:` and 40-hex `Commit:` lines), and scans every HTML, JS and CSS file for remote URLs and analytics or promo code. Only a license comment at the very start of a JS or CSS file is exempt from the scan.
+
+### Manual browser check
+
+Desktop browsers block the WebGL dithering texture under `file://` (Chrome logs a `texImage2D` `SecurityError`), because they lack the file-access settings WallpaperMachine enables. Check in a browser through a local server instead:
+
+1. `python3 -m http.server 8000 --bind 127.0.0.1 -d wallpapers/fluid-baseline`
+2. Open `http://127.0.0.1:8000/` with the developer console open. Pass: full-window fluid with initial splats, the pointer stirs it, no panel or other overlay, no console errors, and no requests outside `127.0.0.1` in the network panel.
+3. Open `http://127.0.0.1:8000/?debug=1`. Pass: the dat.GUI panel shows in the top-right corner, and the console holds exactly one line of the form `[fluid-baseline] <WebGL version> | canvas <W>x<H> px | DPR <n>`, with no errors.
+4. Stop the server.
+
+### Manual WallpaperMachine check
+
+1. In WallpaperMachine add the repository's `wallpapers` directory under Linked Folders (or import one package directory).
+2. Pass: each package appears in the library with its title and preview image; applied, it fills every display on Retina without black screen, clipping, stretching or white borders; it matches the browser look; the pointer stirs the fluid on the desktop.
+3. With the page inspectable, its console shows no errors, in particular no `file://` texture security error for `LDR_LLL1_0.png`.
 
 ## CI
 
