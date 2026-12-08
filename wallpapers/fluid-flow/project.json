@@ -1,0 +1,86 @@
+{
+  "title": "Fluid Flow",
+  "type": "web",
+  "file": "index.html",
+  "description": "Stage 2: a calm, self-sustaining GPU fluid on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Five cyclic flow presets with optional timed rotation, or Blank Start ignited by your first pointer stroke; five palettes with Rose Dusk Pink by default; an optional seed replays an evolution. Runs fully offline.",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "visual_mode": {
+        "order": 0,
+        "text": "Visual Mode",
+        "type": "combo",
+        "value": "silk-dye",
+        "options": [
+          { "label": "Silk Dye", "value": "silk-dye" }
+        ]
+      },
+      "color_palette": {
+        "order": 1,
+        "text": "Color Palette",
+        "type": "combo",
+        "value": "rose-dusk",
+        "options": [
+          { "label": "Rose Dusk Pink", "value": "rose-dusk" },
+          { "label": "Aurora Cyan-Violet", "value": "aurora" },
+          { "label": "Abyssal Bioluminescence", "value": "abyssal" },
+          { "label": "Amber Ember", "value": "amber-ember" },
+          { "label": "Moonlit Silver", "value": "moonlit-silver" }
+        ]
+      },
+      "flow_pattern": {
+        "order": 2,
+        "text": "Startup / Flow Pattern",
+        "type": "combo",
+        "value": "random-cycle",
+        "options": [
+          { "label": "Random Cycle", "value": "random-cycle" },
+          { "label": "Blank Start", "value": "blank-start" },
+          { "label": "Twin-Vortex Orbit", "value": "twin-vortex-orbit" },
+          { "label": "Counter-Rotating Vortex Street", "value": "counter-rotating-vortex-street" },
+          { "label": "Orbital Ring Current", "value": "orbital-ring-current" },
+          { "label": "Gentle Figure-8 Drift", "value": "gentle-figure-8-drift" },
+          { "label": "Soft Multi-Node Drift", "value": "soft-multi-node-drift" }
+        ]
+      },
+      "initial_seed": {
+        "order": 3,
+        "text": "Initial Seed",
+        "type": "textinput",
+        "value": ""
+      },
+      "flow_vitality": {
+        "order": 4,
+        "text": "Flow Vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 45
+      },
+      "auto_rotate": {
+        "order": 5,
+        "text": "Auto-Rotate Interval",
+        "type": "combo",
+        "value": "10m",
+        "options": [
+          { "label": "Off", "value": "off" },
+          { "label": "10 min", "value": "10m" },
+          { "label": "30 min", "value": "30m" }
+        ]
+      },
+      "mouse_mode": {
+        "order": 6,
+        "text": "Mouse Interaction",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          { "label": "Hover + Drag", "value": "hover-drag" },
+          { "label": "Drag Only", "value": "drag-only" },
+          { "label": "Off", "value": "off" }
+        ]
+      }
+    }
+  }
+}
