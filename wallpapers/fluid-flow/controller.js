@@ -71,7 +71,7 @@
         dye: 2.4,                // dye added per second by a full-strength emitter
         radius: 0.32,            // emitter splat radius (upstream SPLAT_RADIUS units)
         burstForce: 520,         // velocity of each startup burst splat
-        burstDye: 1.6,
+        burstDye: 1.1,
         burstRadius: 0.45,
     };
     // Pointer impulses: velocity per unit of pointer travel (texture coordinates),
