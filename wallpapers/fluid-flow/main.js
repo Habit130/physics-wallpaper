@@ -12,7 +12,10 @@
     // them before the fluid starts, so a saved Blank Start or seed applies
     // before anything moves; a plain browser starts after the wait.
     const HOST_WAIT_MS = 400;
-    const MAX_DT = 1 / 30;           // the solver and controller share this step limit
+    // Longest step per frame, for the solver and the controller alike. Below
+    // 30 frames a second the fluid runs slower than real time, and so does
+    // the Auto-Rotate clock, which counts simulated seconds.
+    const MAX_DT = 1 / 30;
     const PALETTE_FADE_SECONDS = 1.5;
     const FALLBACK_MODE = 'silk-dye';
 

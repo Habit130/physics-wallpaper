@@ -36,6 +36,10 @@ rainbow colours.
   vorticity 8; upstream 1, 0.2 and 30), a splat pass that applies up to eight
   splats at once, a palette-free dye field (red = density, green = density x
   hue), and framebuffers that are disposed when a resize replaces them.
+- **WebGL plumbing** (`gl.js`): on WebGL 2, half-float fields use linear
+  filtering without asking for an extension (upstream required the 32-bit
+  float one and otherwise sampled nearest); format probes, framebuffers,
+  fragment shaders and the dithering texture can all be freed.
 - **Renderers** (`renderers.js`, new): a registry keyed by `visual_mode`; a
   renderer reads the solver's fields through read-only views and owns its
   own framebuffers.

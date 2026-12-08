@@ -383,3 +383,22 @@ test('live setting changes leave the running evolution untouched', () => {
         assert.deepEqual(run(controller, 20), expected, name);
     }
 });
+
+test('switching Blank Start with the mouse Off to a cyclic preset starts the flow', () => {
+    const controller = started({ flow_pattern: 'blank-start', mouse_mode: 'off', initial_seed: 'dusk' });
+    run(controller, 5);
+    assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: 'soft-multi-node-drift' })), { reset: true });
+    const frames = run(controller, 5);
+    assert.equal(controller.getState().dormant, false);
+    assert.ok(frames.every(frame => frame.splats.some(splat => splat.source === 'auto')));
+});
+
+test('in Blank Start with Drag Only a hover does not wake the flow and a drag does', () => {
+    const controller = started({ flow_pattern: 'blank-start', mouse_mode: 'drag-only', initial_seed: 'dusk' });
+    stroke(controller, [[0.4, 0.5], [0.43, 0.5], [0.46, 0.5]]);
+    assert.equal(autoSplats(run(controller, 10)).length, 0);
+    assert.equal(controller.getState().dormant, true);
+    stroke(controller, [[0.46, 0.5], [0.49, 0.5]], true);
+    run(controller, 1);
+    assert.equal(controller.getState().dormant, false);
+});

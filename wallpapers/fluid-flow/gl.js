@@ -45,7 +45,10 @@ SOFTWARE.
         let supportLinearFiltering;
         if (isWebGL2) {
             gl.getExtension('EXT_color_buffer_float');
-            supportLinearFiltering = gl.getExtension('OES_texture_float_linear');
+            // WebGL 2 filters half-float textures without an extension (upstream
+            // asked for the 32-bit float one and fell back to blocky nearest
+            // sampling without it).
+            supportLinearFiltering = true;
         } else {
             halfFloat = gl.getExtension('OES_texture_half_float');
             supportLinearFiltering = gl.getExtension('OES_texture_half_float_linear');
@@ -113,7 +116,8 @@ SOFTWARE.
             return shader;
         }
 
-        // A linked program with its uniform locations by name.
+        // A linked program with its uniform locations by name. It owns the
+        // fragment shader, freed with the program; the vertex shader is shared.
         function program (vertexShader, fragmentShader) {
             const handle = gl.createProgram();
             gl.attachShader(handle, vertexShader);
@@ -121,6 +125,7 @@ SOFTWARE.
             gl.linkProgram(handle);
             if (!gl.getProgramParameter(handle, gl.LINK_STATUS))
                 console.trace(gl.getProgramInfoLog(handle));
+            gl.deleteShader(fragmentShader);
             const uniforms = {};
             const count = gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS);
             for (let i = 0; i < count; i++) {
@@ -290,6 +295,9 @@ SOFTWARE.
                     gl.activeTexture(gl.TEXTURE0 + id);
                     gl.bindTexture(gl.TEXTURE_2D, texture);
                     return id;
+                },
+                dispose () {
+                    gl.deleteTexture(texture);
                 },
             };
             const image = new Image();

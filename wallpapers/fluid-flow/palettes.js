@@ -29,7 +29,7 @@
 
     const palettes = {
         'rose-dusk': palette('Rose Dusk Pink', '#070308',
-            ['#4a1230', '#a83a66', '#ec8db0', '#ffd3df'], '#ff9cbf', '#ffe3ec'),
+            ['#4a1230', '#a83a66', '#ec8db0', '#fcc2d3'], '#ff9cbf', '#ffe3ec'),
         'aurora': palette('Aurora Cyan-Violet', '#03040d',
             ['#2a1f74', '#7044d0', '#2bbfd6', '#b8fff0'], '#8fd8ff', '#e6f6ff'),
         'abyssal': palette('Abyssal Bioluminescence', '#010509',

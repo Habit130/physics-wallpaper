@@ -426,6 +426,7 @@ SOFTWARE.
 
         function dispose () {
             [dye, velocity, divergence, curl, pressure].forEach(target => target && target.dispose());
+            dithering.dispose();
             programs.forEach(p => p.dispose());
         }
 
