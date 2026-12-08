@@ -191,13 +191,16 @@ def css_references(css):
 
 def strip_css_comments(css):
     """Remove /* */ comments the way CSS does: never inside a quoted string or
-    an unquoted url(...). An unterminated comment is kept, so its references
-    are still checked."""
+    an unquoted url(...), and never at a backslash-escaped character. An
+    unterminated comment is kept, so its references are still checked."""
     out = []
     pos, end = 0, len(css)
     while pos < end:
         char = css[pos]
-        if char in "\"'":
+        if char == "\\":
+            out.append(css[pos:pos + 2])
+            pos += 2
+        elif char in "\"'":
             close = pos + 1
             while close < end and css[close] != char:
                 close += 2 if css[close] == "\\" else 1
@@ -218,8 +221,10 @@ def strip_css_comments(css):
                 out.append(css[pos:start])
                 pos = start
             else:
-                close = css.find(")", start)
-                close = end if close == -1 else close + 1
+                close = start
+                while close < end and css[close] != ")":
+                    close += 2 if css[close] == "\\" else 1
+                close = min(close + 1, end)
                 out.append(css[pos:close])
                 pos = close
         else:

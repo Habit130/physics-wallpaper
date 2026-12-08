@@ -256,6 +256,18 @@ class LocalAssetTest(VerifierTestCase):
         )
         self.assertFailsWith("gone.png")
 
+    def test_escaped_quote_outside_string_does_not_hide_references(self):
+        (self.pkg / "style.css").write_text(
+            '.a\\" {} b { content: "/*"; } c { background: url(gone.png); } /* x */\n'
+        )
+        self.assertFailsWith("gone.png")
+
+    def test_escaped_paren_in_unquoted_url_does_not_hide_references(self):
+        (self.pkg / "style.css").write_text(
+            "a { background: url(noise.png\\)/*); } b { background: url(gone.png); } /* z */\n"
+        )
+        self.assertFailsWith("gone.png")
+
     def test_undecodable_stylesheet_is_reported_not_crashed(self):
         (self.pkg / "style.css").write_bytes(b"\xff\xfe body { background: url(gone.png); }")
         result = self.assertFailsWith("gone.png")
