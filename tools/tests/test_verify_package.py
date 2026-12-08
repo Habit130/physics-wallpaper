@@ -240,6 +240,22 @@ class LocalAssetTest(VerifierTestCase):
         (self.pkg / "style.css").write_text('/* @import "old.css"; */\ncanvas {}\n')
         self.assertPasses()
 
+    def test_comment_marker_inside_css_string_does_not_hide_references(self):
+        (self.pkg / "style.css").write_text(
+            'a { background: url("noise.png?/*"); }\n'
+            "b { background: url(gone.png); }\n"
+            "/* trailing comment */\n"
+        )
+        self.assertFailsWith("gone.png")
+
+    def test_comment_marker_inside_unquoted_url_does_not_hide_references(self):
+        (self.pkg / "style.css").write_text(
+            "a { background: url(noise.png?/*); }\n"
+            "b { background: url(gone.png); }\n"
+            "/* trailing comment */\n"
+        )
+        self.assertFailsWith("gone.png")
+
     def test_undecodable_stylesheet_is_reported_not_crashed(self):
         (self.pkg / "style.css").write_bytes(b"\xff\xfe body { background: url(gone.png); }")
         result = self.assertFailsWith("gone.png")
