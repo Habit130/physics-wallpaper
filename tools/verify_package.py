@@ -16,19 +16,48 @@ import urllib.parse
 
 MANIFEST = "project.json"
 CSS_URL = re.compile(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""", re.IGNORECASE)
+CSS_IMPORT_STRING = re.compile(r"""@import\s+(['"])([^'"]+)\1""", re.IGNORECASE)
 HTML_SUFFIXES = (".html", ".htm")
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 
+# Every package in this repository derives from this pinned upstream commit.
+UPSTREAM_REPOSITORY = "https://github.com/PavelDoGreat/WebGL-Fluid-Simulation"
+UPSTREAM_COMMIT = "a2d292931f19d9b3b9f564e23e6c32729d2121c3"
+# The upstream LICENSE at that commit; compared with whitespace collapsed.
+UPSTREAM_LICENSE = """MIT License
+
+Copyright (c) 2017 Pavel Dobryakov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
 LICENSE_NAMES = ("LICENSE", "LICENSE.md", "LICENSE.txt")
-MIT_MARKERS = ("MIT License", "Permission is hereby granted, free of charge")
 PROVENANCE = "UPSTREAM.md"
-PROVENANCE_REPOSITORY = re.compile(
-    r"^Repository:[ \t]*https://github\.com/[\w.-]+/[\w.-]+/?[ \t]*$", re.MULTILINE
-)
-PROVENANCE_COMMIT = re.compile(r"^Commit:[ \t]*[0-9a-f]{40}[ \t]*$", re.MULTILINE)
+PROVENANCE_REPOSITORY = re.compile(r"^Repository:[ \t]*(\S+?)/?[ \t]*$", re.MULTILINE)
+PROVENANCE_COMMIT = re.compile(r"^Commit:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 
 SCANNED_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".css")
 LICENSE_HEADER = re.compile(r"\A\s*/\*.*?\*/", re.DOTALL)
+# Phrases that make a leading comment a license notice (a bare "license" word is not enough).
+LICENSE_NOTICE = re.compile(
+    r"\bCopyright\b|\bLicensed under\b|SPDX-License-Identifier:|Permission is hereby granted"
+    r"|\b(?:MIT|BSD|ISC|Apache|GNU|Mozilla Public) License\b"
+)
 REMOTE_URL = re.compile(
     # Scheme URLs anywhere, and protocol-relative URLs that open a quoted string
     # (a bare `//` would also match ordinary JS line comments).
@@ -114,7 +143,7 @@ def check_manifest(package, manifest, problems):
 
 
 class ReferenceCollector(html.parser.HTMLParser):
-    """Collect asset references (src/href attributes and CSS url()) from HTML."""
+    """Collect asset references (src, srcset, href, data, poster, CSS url() and @import)."""
 
     SRC_TAGS = {"script", "img", "source", "audio", "video", "iframe", "embed", "track", "input"}
 
@@ -127,12 +156,16 @@ class ReferenceCollector(html.parser.HTMLParser):
         attrs = dict(attrs)
         if tag in self.SRC_TAGS and attrs.get("src"):
             self.references.append(attrs["src"])
+        if tag in ("img", "source") and attrs.get("srcset"):
+            self.references.extend(srcset_urls(attrs["srcset"]))
         if tag == "link" and attrs.get("href"):
             self.references.append(attrs["href"])
+        if tag == "object" and attrs.get("data"):
+            self.references.append(attrs["data"])
         if tag == "video" and attrs.get("poster"):
             self.references.append(attrs["poster"])
         if attrs.get("style"):
-            self.references.extend(css_urls(attrs["style"]))
+            self.references.extend(css_references(attrs["style"]))
         if tag == "style":
             self._in_style = True
 
@@ -142,11 +175,21 @@ class ReferenceCollector(html.parser.HTMLParser):
 
     def handle_data(self, data):
         if self._in_style:
-            self.references.extend(css_urls(data))
+            self.references.extend(css_references(data))
 
 
-def css_urls(css):
-    return [match.group(2).strip() for match in CSS_URL.finditer(css)]
+def css_references(css):
+    """Local or remote references in CSS: every url() and every @import "..." string."""
+    return [
+        match.group(2).strip()
+        for pattern in (CSS_URL, CSS_IMPORT_STRING)
+        for match in pattern.finditer(css)
+    ]
+
+
+def srcset_urls(srcset):
+    """The URL of each comma-separated srcset candidate (its first token)."""
+    return [candidate.split()[0] for candidate in srcset.split(",") if candidate.split()]
 
 
 def local_path(reference):
@@ -180,21 +223,34 @@ def check_references(package, base_dir, references, problems, source):
 
 
 def check_local_assets(package, entry, problems):
-    """Check every local file the entry HTML (and its stylesheets) references."""
+    """Check every local file the entry HTML references, following stylesheets
+    (and their imports and url() assets) to any depth."""
+    root = package.resolve()
     collector = ReferenceCollector()
     collector.feed(entry.read_text(encoding="utf-8"))
     collector.close()
-    source = entry.relative_to(package.resolve())
-    found = check_references(package, entry.parent, collector.references, problems, source)
-    for stylesheet in found:
-        if stylesheet.suffix.lower() == ".css":
+    pending = check_references(
+        package, entry.parent, collector.references, problems, entry.relative_to(root)
+    )
+    seen = set()
+    while pending:
+        path = pending.pop()
+        if path.suffix.lower() != ".css" or path in seen:
+            continue
+        seen.add(path)
+        pending.extend(
             check_references(
                 package,
-                stylesheet.parent,
-                css_urls(stylesheet.read_text(encoding="utf-8")),
+                path.parent,
+                css_references(path.read_text(encoding="utf-8")),
                 problems,
-                stylesheet.relative_to(package.resolve()),
+                path.relative_to(root),
             )
+        )
+
+
+def normalized(text):
+    return " ".join(text.split())
 
 
 def check_license_and_provenance(package, problems):
@@ -204,18 +260,22 @@ def check_license_and_provenance(package, problems):
         if path.is_file():
             license_text = path.read_text(encoding="utf-8", errors="replace")
             break
-    if not all(marker in license_text for marker in MIT_MARKERS):
-        problems.append(f"upstream MIT license text is missing (one of {', '.join(LICENSE_NAMES)})")
+    if normalized(license_text) != normalized(UPSTREAM_LICENSE):
+        problems.append(
+            f"upstream MIT license text is missing or altered (one of {', '.join(LICENSE_NAMES)})"
+        )
 
     path = package / PROVENANCE
     if not path.is_file():
         problems.append(f"provenance record {PROVENANCE} is missing")
         return
     text = path.read_text(encoding="utf-8", errors="replace")
-    if not PROVENANCE_REPOSITORY.search(text):
-        problems.append(f"{PROVENANCE}: needs a 'Repository: https://github.com/<owner>/<repo>' line")
-    if not PROVENANCE_COMMIT.search(text):
-        problems.append(f"{PROVENANCE}: needs a 'Commit: <40-hex commit SHA>' line")
+    repositories = PROVENANCE_REPOSITORY.findall(text)
+    if repositories != [UPSTREAM_REPOSITORY]:
+        problems.append(f"{PROVENANCE}: needs exactly one 'Repository: {UPSTREAM_REPOSITORY}' line")
+    commits = PROVENANCE_COMMIT.findall(text)
+    if commits != [UPSTREAM_COMMIT]:
+        problems.append(f"{PROVENANCE}: needs exactly one 'Commit: {UPSTREAM_COMMIT}' line")
 
 
 def line_of(text, offset):
@@ -225,9 +285,9 @@ def line_of(text, offset):
 def check_offline(package, problems):
     """Scan every HTML, JavaScript and CSS file for remote URLs and analytics/promo code.
 
-    Only a license header (a block comment at the very start of a JS or CSS
-    file) is exempt; every other comment is scanned, so a commented-out
-    snippet still fails.
+    Only a license header is exempt: a block comment at the very start of a JS
+    or CSS file that holds a license notice (see LICENSE_NOTICE). Every other
+    comment is scanned, so a commented-out snippet still fails.
     """
     root = package.resolve()
     for path in sorted(root.rglob("*")):
@@ -238,7 +298,7 @@ def check_offline(package, problems):
         exempt_until = 0
         if suffix in (".js", ".mjs", ".css"):
             header = LICENSE_HEADER.match(text)
-            if header:
+            if header and LICENSE_NOTICE.search(header.group(0)):
                 exempt_until = header.end()
         source = path.relative_to(root)
         for match in REMOTE_URL.finditer(text, exempt_until):

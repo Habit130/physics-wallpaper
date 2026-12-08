@@ -15,7 +15,21 @@ Copyright (c) 2017 Pavel Dobryakov
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction.
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 """
 
 UPSTREAM = """# Upstream provenance
@@ -48,7 +62,9 @@ def write_valid_package(root):
     }
     (root / "project.json").write_text(json.dumps(manifest))
     (root / "index.html").write_text(INDEX_HTML)
-    (root / "lib.js").write_text("/**\n * lib\n * http://example.com/lib\n */\nvar lib = 1;\n")
+    (root / "lib.js").write_text(
+        "/**\n * lib\n * http://example.com/lib\n *\n * Licensed under the MIT License.\n */\nvar lib = 1;\n"
+    )
     (root / "style.css").write_text("canvas { width: 100%; }\n")
     (root / "script.js").write_text("'use strict';\nconst img = 'noise.png';\n")
     (root / "noise.png").write_bytes(b"\x89PNG\r\n\x1a\n")
@@ -185,6 +201,38 @@ class LocalAssetTest(VerifierTestCase):
         (self.pkg / "index.html").write_text(html)
         self.assertFailsWith("badge.png")
 
+    def test_missing_srcset_candidate_fails(self):
+        html = INDEX_HTML.replace(
+            "<canvas>", '<img src="noise.png" srcset="noise.png 1x, hi-res.png 2x"><canvas>'
+        )
+        (self.pkg / "index.html").write_text(html)
+        self.assertFailsWith("hi-res.png")
+
+    def test_missing_object_data_fails(self):
+        html = INDEX_HTML.replace("<canvas>", '<object data="scene.svg"></object><canvas>')
+        (self.pkg / "index.html").write_text(html)
+        self.assertFailsWith("scene.svg")
+
+    def test_missing_css_import_fails(self):
+        (self.pkg / "style.css").write_text('@import "theme.css";\ncanvas { width: 100%; }\n')
+        self.assertFailsWith("theme.css")
+
+    def test_missing_asset_in_nested_css_import_fails(self):
+        (self.pkg / "style.css").write_text("@import url(theme/base.css);\n")
+        (self.pkg / "theme").mkdir()
+        (self.pkg / "theme" / "base.css").write_text("body { background: url(../gone.png); }\n")
+        self.assertFailsWith("gone.png")
+
+    def test_css_import_in_inline_style_is_checked(self):
+        html = INDEX_HTML.replace("<style>", "<style>@import 'inline.css';")
+        (self.pkg / "index.html").write_text(html)
+        self.assertFailsWith("inline.css")
+
+    def test_css_import_cycle_terminates(self):
+        (self.pkg / "style.css").write_text('@import "other.css";\n')
+        (self.pkg / "other.css").write_text('@import "style.css";\n')
+        self.assertPasses()
+
     def test_reference_outside_package_fails(self):
         (self.pkg.parent / "shared.js").write_text("var x;\n")
         html = INDEX_HTML.replace("lib.js", "../shared.js")
@@ -208,6 +256,32 @@ class LicenseAndProvenanceTest(VerifierTestCase):
     def test_non_mit_license_fails(self):
         (self.pkg / "LICENSE").write_text("All rights reserved.\n")
         self.assertFailsWith("MIT license")
+
+    def test_truncated_license_fails(self):
+        truncated = MIT_LICENSE[: MIT_LICENSE.index("THE SOFTWARE IS PROVIDED")]
+        (self.pkg / "LICENSE").write_text(truncated)
+        self.assertFailsWith("MIT license")
+
+    def test_altered_copyright_notice_fails(self):
+        altered = MIT_LICENSE.replace("2017 Pavel Dobryakov", "2024 Someone Else")
+        (self.pkg / "LICENSE").write_text(altered)
+        self.assertFailsWith("MIT license")
+
+    def test_license_line_wrapping_does_not_matter(self):
+        (self.pkg / "LICENSE").write_text(" ".join(MIT_LICENSE.split()) + "\n")
+        self.assertPasses()
+
+    def test_provenance_naming_another_repository_fails(self):
+        (self.pkg / "UPSTREAM.md").write_text(
+            UPSTREAM.replace("PavelDoGreat/WebGL-Fluid-Simulation", "someone/fork")
+        )
+        self.assertFailsWith("Repository")
+
+    def test_provenance_naming_another_commit_fails(self):
+        (self.pkg / "UPSTREAM.md").write_text(
+            UPSTREAM.replace("a2d292931f19d9b3b9f564e23e6c32729d2121c3", "0" * 40)
+        )
+        self.assertFailsWith("Commit")
 
     def test_missing_provenance_fails(self):
         (self.pkg / "UPSTREAM.md").unlink()
@@ -236,6 +310,16 @@ class OfflineTest(VerifierTestCase):
         # The fixture's lib.js starts with a license header holding a URL.
         self.assertIn("http://example.com", (self.pkg / "lib.js").read_text())
         self.assertPasses()
+
+    def test_url_in_leading_non_license_comment_fails(self):
+        (self.pkg / "script.js").write_text(
+            "/* not a license: https://example.invalid/promo */\nvar x = 1;\n"
+        )
+        self.assertFailsWith("external URL")
+
+    def test_url_in_leading_comment_of_stylesheet_without_license_fails(self):
+        (self.pkg / "style.css").write_text("/* theme from https://example.com/t */\ncanvas {}\n")
+        self.assertFailsWith("external URL")
 
     def test_remote_url_in_script_fails(self):
         self.append("script.js", "window.open('https://example.com/app');\n")

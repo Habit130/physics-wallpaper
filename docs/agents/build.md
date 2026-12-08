@@ -11,11 +11,11 @@ The product is static web wallpaper packages under `wallpapers/`, one directory 
 | Package contract | `python3 tools/verify_package.py wallpapers/*/` | Exit 0 and one `OK` line per package |
 | Verifier unit tests | `python3 -m unittest discover -s tools/tests -v` | Exit 0 and `OK` |
 
-The verifier checks each package's `project.json` (valid JSON, `type` is `web`, non-empty `title` and `description`, existing `file` entry HTML and `preview` image), every local file the entry HTML and its stylesheets reference, the MIT `LICENSE` and the `UPSTREAM.md` provenance record (`Repository:` and 40-hex `Commit:` lines), and scans every HTML, JS and CSS file for remote URLs and analytics or promo code. Only a license comment at the very start of a JS or CSS file is exempt from the scan.
+The verifier checks each package's `project.json` (valid JSON, `type` is `web`, non-empty `title` and `description`, existing `file` entry HTML and `preview` image); every local file the entry HTML references (`src`, `srcset`, `href`, `<object data>`, `poster`, CSS `url()` and `@import`, following stylesheets to any depth); the `LICENSE`, which must match the upstream MIT text; and the `UPSTREAM.md` provenance record, whose `Repository:` and `Commit:` lines must name the pinned upstream set in the verifier. It also scans every HTML, JS and CSS file for remote URLs and analytics or promo code. Only a license notice in a block comment at the very start of a JS or CSS file is exempt from that scan. A package built from another upstream commit needs that pin updated in the verifier.
 
 ### Manual browser check
 
-Desktop browsers block the WebGL dithering texture under `file://` (Chrome logs a `texImage2D` `SecurityError`), because they lack the file-access settings WallpaperMachine enables. Check in a browser through a local server instead:
+Under `file://`, Chrome blocks the WebGL dithering texture (it logs a `texImage2D` `SecurityError`), and so does WebKit without the file-access settings WallpaperMachine enables. Check in a browser through a local server instead:
 
 1. `python3 -m http.server 8000 --bind 127.0.0.1 -d wallpapers/fluid-baseline`
 2. Open `http://127.0.0.1:8000/` with the developer console open. Pass: full-window fluid with initial splats, the pointer stirs it, no panel or other overlay, no console errors, and no requests outside `127.0.0.1` in the network panel.
