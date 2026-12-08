@@ -1,0 +1,7 @@
+{
+  "title": "Fluid Baseline",
+  "type": "web",
+  "file": "index.html",
+  "description": "Stage 1 baseline: offline copy of PavelDoGreat/WebGL-Fluid-Simulation (MIT) with upstream solver, shaders and defaults unchanged. Move the pointer to stir the fluid. Open index.html?debug=1 in a browser for the dat.GUI panel and a startup diagnostic line.",
+  "preview": "preview.jpg"
+}
