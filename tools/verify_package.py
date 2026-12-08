@@ -17,6 +17,7 @@ import urllib.parse
 MANIFEST = "project.json"
 CSS_URL = re.compile(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""", re.IGNORECASE)
 CSS_IMPORT_STRING = re.compile(r"""@import\s+(['"])([^'"]+)\1""", re.IGNORECASE)
+CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 HTML_SUFFIXES = (".html", ".htm")
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 
@@ -179,7 +180,9 @@ class ReferenceCollector(html.parser.HTMLParser):
 
 
 def css_references(css):
-    """Local or remote references in CSS: every url() and every @import "..." string."""
+    """Local or remote references in CSS: every url() and every @import "..." string,
+    outside comments."""
+    css = CSS_COMMENT.sub(" ", css)
     return [
         match.group(2).strip()
         for pattern in (CSS_URL, CSS_IMPORT_STRING)
@@ -188,8 +191,27 @@ def css_references(css):
 
 
 def srcset_urls(srcset):
-    """The URL of each comma-separated srcset candidate (its first token)."""
-    return [candidate.split()[0] for candidate in srcset.split(",") if candidate.split()]
+    """The URL of each srcset candidate, split as HTML does: a URL runs to the
+    next whitespace (so data URIs keep their commas), then descriptors run to
+    the next comma."""
+    urls = []
+    pos, end = 0, len(srcset)
+    while True:
+        while pos < end and (srcset[pos].isspace() or srcset[pos] == ","):
+            pos += 1
+        if pos >= end:
+            return urls
+        start = pos
+        while pos < end and not srcset[pos].isspace():
+            pos += 1
+        url = srcset[start:pos]
+        if url.endswith(","):
+            url = url.rstrip(",")
+        else:
+            while pos < end and srcset[pos] != ",":
+                pos += 1
+        if url:
+            urls.append(url)
 
 
 def local_path(reference):
@@ -227,7 +249,7 @@ def check_local_assets(package, entry, problems):
     (and their imports and url() assets) to any depth."""
     root = package.resolve()
     collector = ReferenceCollector()
-    collector.feed(entry.read_text(encoding="utf-8"))
+    collector.feed(entry.read_text(encoding="utf-8", errors="replace"))
     collector.close()
     pending = check_references(
         package, entry.parent, collector.references, problems, entry.relative_to(root)
@@ -242,7 +264,7 @@ def check_local_assets(package, entry, problems):
             check_references(
                 package,
                 path.parent,
-                css_references(path.read_text(encoding="utf-8")),
+                css_references(path.read_text(encoding="utf-8", errors="replace")),
                 problems,
                 path.relative_to(root),
             )

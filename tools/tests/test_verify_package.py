@@ -228,6 +228,23 @@ class LocalAssetTest(VerifierTestCase):
         (self.pkg / "index.html").write_text(html)
         self.assertFailsWith("inline.css")
 
+    def test_srcset_data_uri_candidate_is_not_a_file(self):
+        html = INDEX_HTML.replace(
+            "<canvas>",
+            '<img srcset="data:image/png;base64,AAAA 1x,noise.png 2x"><canvas>',
+        )
+        (self.pkg / "index.html").write_text(html)
+        self.assertPasses()
+
+    def test_import_inside_css_comment_is_ignored(self):
+        (self.pkg / "style.css").write_text('/* @import "old.css"; */\ncanvas {}\n')
+        self.assertPasses()
+
+    def test_undecodable_stylesheet_is_reported_not_crashed(self):
+        (self.pkg / "style.css").write_bytes(b"\xff\xfe body { background: url(gone.png); }")
+        result = self.assertFailsWith("gone.png")
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_css_import_cycle_terminates(self):
         (self.pkg / "style.css").write_text('@import "other.css";\n')
         (self.pkg / "other.css").write_text('@import "style.css";\n')
