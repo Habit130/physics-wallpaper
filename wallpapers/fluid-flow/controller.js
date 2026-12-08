@@ -5,20 +5,26 @@
  * Node's built-in test runner. It owns everything that decides what happens to
  * the fluid; the GPU solver only carries out the splats it returns.
  *
- * Interface (createController):
+ * Interface (createController({ entropy }), entropy defaulting to Math.random
+ * and used only to draw a fresh seed when initial_seed is empty):
  *   applyUserProperties(properties) -> { reset }
  *       Takes Wallpaper Engine's payload ({ name: { value } }, full or partial).
  *       Changing initial_seed or flow_pattern restarts the evolution; every
  *       other setting changes in place. Bad values are clamped or ignored.
- *   pointer({ x, y, down })
+ *   pointer({ x, y, down }) or pointer(null)
  *       One pointer sample in texture coordinates (0..1, y up) with the
- *       primary button state. Gated by mouse_mode; applied at the next step.
+ *       primary button state, or null when the pointer leaves. The move since
+ *       the last sample stirs the fluid as mouse_mode allows, at the next step;
+ *       in Blank Start the first such stroke ignites the autonomous flow.
  *   step(dt) -> { clear, splats }
- *       Advances simulated time by dt seconds. clear is true on the first step
- *       after a (re)start. Each splat is { source: 'auto' | 'pointer', x, y,
- *       dx, dy, dye, hue, radius }: a velocity impulse (dx, dy), an amount of
- *       dye and its gradient coordinate hue (0..1), centred at (x, y).
+ *       Advances simulated time by dt seconds (at most 0.1). clear is true on
+ *       the first step after a (re)start. Each splat is { source: 'auto' |
+ *       'pointer', x, y, dx, dy, dye, hue, radius }: a velocity impulse
+ *       (dx, dy), an amount of dye and its gradient coordinate hue (0..1),
+ *       centred at (x, y).
  *   getState() -> { settings, seed, preset, nextPreset, dormant }
+ *       preset is the cyclic preset now running (null in Blank Start) and
+ *       nextPreset the one a Random Cycle rotation is fading in, if any.
  *
  * Every pseudo-random choice comes from a generator seeded by initial_seed (or
  * by a fresh seed when it is empty) and is drawn only at a restart, a preset
