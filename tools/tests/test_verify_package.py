@@ -274,6 +274,21 @@ class LocalAssetTest(VerifierTestCase):
         result = self.assertFailsWith("gone.png")
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_missing_css_import_without_space_fails(self):
+        (self.pkg / "style.css").write_text('@import"min.css";canvas{width:100%}\n')
+        self.assertFailsWith("min.css")
+
+    def test_missing_link_imagesrcset_candidate_fails(self):
+        html = INDEX_HTML.replace(
+            "</head>", '<link rel="preload" as="image" imagesrcset="noise.png 1x, big.png 2x"></head>'
+        )
+        (self.pkg / "index.html").write_text(html)
+        self.assertFailsWith("big.png")
+
+    def test_missing_quoted_css_url_with_parenthesis_fails(self):
+        (self.pkg / "style.css").write_text('body { background: url("tex (1).png"); }\n')
+        self.assertFailsWith("tex (1).png")
+
     def test_css_import_cycle_terminates(self):
         (self.pkg / "style.css").write_text('@import "other.css";\n')
         (self.pkg / "other.css").write_text('@import "style.css";\n')

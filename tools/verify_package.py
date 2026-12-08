@@ -15,8 +15,10 @@ import sys
 import urllib.parse
 
 MANIFEST = "project.json"
-CSS_URL = re.compile(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""", re.IGNORECASE)
-CSS_IMPORT_STRING = re.compile(r"""@import\s+(['"])([^'"]+)\1""", re.IGNORECASE)
+# url("..."), url('...') or url(bare); a quoted URL may contain ")".
+CSS_URL = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"\s)]+))\s*\)""", re.IGNORECASE)
+# @import "..." with or without whitespace (minifiers drop it); @import url() is a CSS_URL.
+CSS_IMPORT_STRING = re.compile(r"""@import\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
 HTML_SUFFIXES = (".html", ".htm")
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 
@@ -143,7 +145,8 @@ def check_manifest(package, manifest, problems):
 
 
 class ReferenceCollector(html.parser.HTMLParser):
-    """Collect asset references (src, srcset, href, data, poster, CSS url() and @import)."""
+    """Collect asset references (src, srcset, link href/imagesrcset, object data,
+    poster, CSS url() and @import)."""
 
     SRC_TAGS = {"script", "img", "source", "audio", "video", "iframe", "embed", "track", "input"}
 
@@ -160,6 +163,8 @@ class ReferenceCollector(html.parser.HTMLParser):
             self.references.extend(srcset_urls(attrs["srcset"]))
         if tag == "link" and attrs.get("href"):
             self.references.append(attrs["href"])
+        if tag == "link" and attrs.get("imagesrcset"):
+            self.references.extend(srcset_urls(attrs["imagesrcset"]))
         if tag == "object" and attrs.get("data"):
             self.references.append(attrs["data"])
         if tag == "video" and attrs.get("poster"):
@@ -185,7 +190,7 @@ def css_references(css):
     checked (fail closed), and no comment parsing can hide a real reference.
     """
     return [
-        match.group(2).strip()
+        next(group for group in match.groups() if group is not None).strip()
         for pattern in (CSS_URL, CSS_IMPORT_STRING)
         for match in pattern.finditer(css)
     ]
