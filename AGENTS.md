@@ -124,7 +124,7 @@ Review only changes since last reviewed head and open findings; post nothing twi
 
 ## This repository
 
-physics-wallpaper: real-time GPU physics-simulation web wallpaper for WallpaperMachine. Carried at Initialize from the earlier `AGENTS.md`, verbatim:
+physics-wallpaper: real-time GPU physics-simulation web wallpaper for WallpaperMachine. Carried at Initialize from the earlier `AGENTS.md`; rule text verbatim, headings re-levelled:
 
 ### 项目方向
 

@@ -17,7 +17,7 @@ The only workflows are the generator's governance workflows; there is no product
 | `governance-gate` | `governance-gate` | `pull_request_target` on PRs to `main` (opened, edited, synchronize, reopened) | PR governance inputs; no Verification command |
 | `merge-watch` | `merge-watch` | push to `main`; completed workflow runs on `main` | Miss records after merge; not a PR check |
 
-Required checks: `governance-gate` only (no confirmed additional checks). It first applies on the PR after the Initialize PR.
+Required checks: the fixed `governance-gate` check only; the record confirms no additional required check. The gate first applies on the PR after the Initialize PR.
 
 ## Actions secrets
 
