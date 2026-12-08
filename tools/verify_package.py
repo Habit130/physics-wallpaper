@@ -29,7 +29,12 @@ PROVENANCE_COMMIT = re.compile(r"^Commit:[ \t]*[0-9a-f]{40}[ \t]*$", re.MULTILIN
 
 SCANNED_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".css")
 LICENSE_HEADER = re.compile(r"\A\s*/\*.*?\*/", re.DOTALL)
-REMOTE_URL = re.compile(r"\b(?:https?|wss?|ftp)://[^\s'\"<>)]+", re.IGNORECASE)
+REMOTE_URL = re.compile(
+    # Scheme URLs anywhere, and protocol-relative URLs that open a quoted string
+    # (a bare `//` would also match ordinary JS line comments).
+    r"\b(?:https?|wss?|ftp)://[^\s'\"<>)]+|(?<=['\"`])//[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s'\"<>)]*",
+    re.IGNORECASE,
+)
 TRACKING_PATTERNS = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (

@@ -261,6 +261,14 @@ class OfflineTest(VerifierTestCase):
         (self.pkg / "index.html").write_text(html)
         self.assertFailsWith("external URL")
 
+    def test_protocol_relative_url_in_script_string_fails(self):
+        self.append("script.js", "new Image().src = '//cdn.example.com/x.png';\n")
+        self.assertFailsWith("external URL")
+
+    def test_line_comment_without_quote_is_not_a_url(self):
+        self.append("script.js", "//console.log(img);\n")
+        self.assertPasses()
+
     def test_remote_import_in_stylesheet_fails(self):
         self.append("style.css", "@import url(https://fonts.example.com/f.css);\n")
         self.assertFailsWith("external URL")
