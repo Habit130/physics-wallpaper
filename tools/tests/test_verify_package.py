@@ -321,6 +321,21 @@ class LocalAssetTest(VerifierTestCase):
         (self.pkg / "script.js").write_text("downloadURI('fluid.png', datauri);\n")
         self.assertPasses()
 
+    def test_missing_asset_loaded_by_inline_script_fails(self):
+        html = INDEX_HTML.replace("<canvas>", "<script>loadImage('missing.png');</script><canvas>")
+        (self.pkg / "index.html").write_text(html)
+        self.assertFailsWith("missing.png")
+
+    def test_entity_encoded_remote_script_fails(self):
+        html = INDEX_HTML.replace("lib.js", "https&#58;//cdn.example.com/x.js")
+        (self.pkg / "index.html").write_text(html)
+        self.assertFailsWith("external URL")
+
+    def test_entity_encoded_file_url_fails(self):
+        html = INDEX_HTML.replace("lib.js", "file&#58;///tmp/x.js")
+        (self.pkg / "index.html").write_text(html)
+        self.assertFailsWith("file: URL")
+
     def test_reference_outside_package_fails(self):
         (self.pkg.parent / "shared.js").write_text("var x;\n")
         html = INDEX_HTML.replace("lib.js", "../shared.js")

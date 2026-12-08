@@ -20,6 +20,7 @@ CSS_URL = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"\s)]+))\s*\)""", re
 # @import "..." with or without whitespace (minifiers drop it); @import url() is a CSS_URL.
 CSS_IMPORT_STRING = re.compile(r"""@import\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
 HTML_SUFFIXES = (".html", ".htm")
+REMOTE_SCHEMES = ("http", "https", "ws", "wss", "ftp")
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 
 # Every package in this repository derives from this pinned upstream commit.
@@ -157,7 +158,8 @@ def check_manifest(package, manifest, problems):
 
 class ReferenceCollector(html.parser.HTMLParser):
     """Collect asset references (src, srcset, link href/imagesrcset, object data,
-    poster, CSS url() and @import)."""
+    poster, CSS url() and @import, and JS_ASSET loads in inline scripts).
+    Attribute values arrive with character references decoded."""
 
     SRC_TAGS = {"script", "img", "source", "audio", "video", "iframe", "embed", "track", "input"}
 
@@ -165,6 +167,7 @@ class ReferenceCollector(html.parser.HTMLParser):
         super().__init__(convert_charrefs=True)
         self.references = []
         self._in_style = False
+        self._in_script = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -184,14 +187,20 @@ class ReferenceCollector(html.parser.HTMLParser):
             self.references.extend(css_references(attrs["style"]))
         if tag == "style":
             self._in_style = True
+        if tag == "script":
+            self._in_script = True
 
     def handle_endtag(self, tag):
         if tag == "style":
             self._in_style = False
+        if tag == "script":
+            self._in_script = False
 
     def handle_data(self, data):
         if self._in_style:
             self.references.extend(css_references(data))
+        if self._in_script:
+            self.references.extend(match.group(2) for match in JS_ASSET.finditer(data))
 
 
 def css_references(css):
@@ -244,8 +253,13 @@ def check_references(package, base_dir, references, problems, source):
     found = []
     for reference in references:
         parts = urllib.parse.urlsplit(reference.strip())
-        if parts.netloc and not parts.scheme:
-            # Scheme-qualified URLs are reported by the text scan.
+        scheme = parts.scheme.lower()
+        # Checked here as well as by the text scan, because HTML attribute values
+        # arrive decoded: `https&#58;//host` is invisible to the raw-text scan.
+        if scheme == "file":
+            problems.append(f"{source}: file: URL {reference} reaches outside the package")
+            continue
+        if scheme in REMOTE_SCHEMES or (parts.netloc and not scheme):
             problems.append(f"{source}: external URL {reference}")
             continue
         relative = local_path(reference)
