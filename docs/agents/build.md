@@ -12,7 +12,17 @@ The product is static web wallpaper packages under `wallpapers/`, one directory 
 | Verifier unit tests | `python3 -m unittest discover -s tools/tests -v` | Exit 0 and `OK` |
 | Fluid Flow controller tests | `node --test tools/tests/fluid-flow-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
 
-Name the test file as above: Node.js versions differ in how they expand a directory or glob given to `--test`. The controller tests load `wallpapers/fluid-flow/controller.js`, the Simulation State Controller, and check through its public interface: seed determinism, Random Cycle and the five presets, timed crossfade rotation, Blank Start dormancy and ignition, Blank Start with the mouse Off, Flow Vitality 0, the three mouse modes, and the `applyUserProperties` rules (restart on `initial_seed` or `flow_pattern` only, partial deliveries, slider clamping). They also check that every `project.json` default and combo option matches the controller.
+Name the test file as above: Node.js versions differ in how they expand a directory or glob given to `--test`. The controller tests load `wallpapers/fluid-flow/controller.js`, the Simulation State Controller, and check through its public interface, `step(dt)` returning `{ clear, field, splats }`. They read the Driving Field descriptor (`field`) with a JavaScript copy of the solver's force-pass formula (`solver.js`), so a change to one needs the same change to the other. They cover:
+
+- `Initial Seed` determinism of both the Driving Field and the dye drops;
+- the five presets: distinct flow structures that keep evolving, never loop with any period from 20 seconds to 5 minutes, reach the whole interior, and calm toward the walls with no wall jets;
+- no autonomous splat carrying velocity, so there is no point emitter;
+- Dye Replenishment: about one sparse drop a second, each wide, low-peak, ramped in over about a third of a second, kept away from the walls and sized the same in landscape and portrait;
+- Random Cycle crossfades that change the field in small steps without clearing, and the rotation order;
+- Blank Start: dormancy, a first stroke that wakes a gradual field running along the stroke, and silence with the mouse Off;
+- Flow Vitality: 0 stops the field and the drops while the pointer still stirs, and higher vitality gives a stronger, faster field without more dye;
+- the three mouse modes, pointer dye bounds, and the pointer stroke size at any aspect;
+- the `applyUserProperties` rules (restart on `initial_seed` or `flow_pattern` only, partial deliveries, slider clamping) and that every `project.json` default and combo option matches the controller.
 
 The verifier checks each package's `project.json` (valid JSON, `type` is `web`, non-empty `title` and `description`, existing `file` entry HTML and `preview` image); every local file the entry HTML references (`src`, `srcset`, `href`, `imagesrcset`, `<object data>`, `poster`, CSS `url()` and `@import`, following stylesheets to any depth), plus the files its scripts load (external scripts it references and inline `<script>` blocks): a string literal given as the first argument of a call named `load…`, `…Load…`, `…Texture…`, `…Image…` or `…Fetch…`, or assigned to `.src`, resolved against the entry HTML. Attribute values are checked after character-reference decoding, so an encoded `http`, `https`, `ws`, `wss`, `ftp` or `file` URL is still rejected; the `LICENSE`, which must match the upstream MIT text; and the `UPSTREAM.md` provenance record, whose `Repository:` and `Commit:` lines must name the pinned upstream set in the verifier. When a manifest declares user properties under `general.properties`, it checks that `general` and `properties` are objects of objects, each property's `type` is `combo`, `slider`, `bool`, `textinput` or `color`, and each has a default `value`: a combo needs a non-empty `options` list of `{ label, value }` objects with the default among the option values (JSON types must match); a slider needs numeric `min` <= `value` <= `max`; a bool default must be `true` or `false`, a textinput default a string, and a color default three numbers from 0 to 1 as `"r g b"`. Other keys such as `text`, `order` and `fraction` are not checked. It also scans every HTML, JS and CSS file for remote URLs (including protocol-relative ones), `file:` URLs, and analytics or promo code. Only a license notice in a block comment at the very start of a JS or CSS file is exempt from that scan. A package built from another upstream commit needs that pin updated in the verifier.
 
@@ -36,8 +46,22 @@ Check in a browser through a local server (see Supported hosts). Fluid Baseline:
 Fluid Flow (it has no `?debug=1` and no panel):
 
 1. `python3 -m http.server 8001 --bind 127.0.0.1 -d wallpapers/fluid-flow`
-2. Open `http://127.0.0.1:8001/` with the developer console open. Pass: after a dark start of under a second, full-window Rose Dusk Pink Silk Dye fluid that keeps moving calmly on its own for at least a minute without clicks, neither fading to black nor filling the screen with uniform grey or white, with roughly 30% to 50% of the screen showing fluid; moving the pointer stirs it gently and dragging stirs it harder; no overlay or text; no console errors; no requests outside `127.0.0.1` in the network panel.
-3. With no host in a browser the defaults apply. To try other settings, call the host listener from the console, for example `wallpaperPropertyListener.applyUserProperties({ flow_pattern: { value: 'blank-start' } })`. Pass for Blank Start: the screen clears and stays dark until the pointer moves, then the stroke wakes a gradual autonomous flow.
+2. Open `http://127.0.0.1:8001/` with the developer console open and watch for several minutes without clicks. Pass:
+   - after a dark start of under a second, full-window Rose Dusk Pink Silk Dye fluid keeps moving calmly on its own;
+   - the whole screen takes part, with no fixed or moving bright source, no motionless dead region and no visible repeating loop;
+   - new dye fades in softly as sparse drops away from the edges, with no sudden pop;
+   - fading dye decays smoothly, with no stepped bands;
+   - it neither fades to black nor fills the screen with uniform grey or white, and roughly 30% to 50% of the screen shows fluid with deep dark negative space;
+   - moving the pointer stirs it gently and dragging stirs it harder, blending in without blowing out;
+   - no overlay or text, no console errors, and no requests outside `127.0.0.1` in the network panel.
+
+   Coverage depends on the refresh rate: each frame's advection smooths the dye, so a 120 Hz display shows less fluid than a 60 Hz one. Judge the look on the target display.
+3. With no host in a browser the defaults apply. To try other settings, call the host listener from the console, for example `wallpaperPropertyListener.applyUserProperties({ flow_pattern: { value: 'blank-start' } })`. Pass:
+   - each of the five presets shows its own large-scale structure;
+   - Random Cycle (`auto_rotate` `10m`) crossfades to another preset without clearing;
+   - Blank Start clears and stays dark until the pointer moves, then a gradual full-screen flow wakes and runs along the stroke;
+   - Blank Start with `mouse_mode` `off` stays dark and silent;
+   - `flow_vitality` 0 stops the autonomous flow and the dye drops, while the pointer still stirs.
 4. Stop the server.
 
 ### Manual WallpaperMachine check
@@ -45,7 +69,7 @@ Fluid Flow (it has no `?debug=1` and no panel):
 1. In WallpaperMachine choose `+ Import` (`+ 导入`) and pick one package directory, `wallpapers/fluid-baseline` or `wallpapers/fluid-flow`; repeat for the other. Do not use Linked Folders: on WallpaperMachine 1.18.2, linking the parent `wallpapers` directory reported 0 wallpapers, and linking one package directory imported its files one by one instead of the wallpaper (ticket #5).
 2. Pass: each package appears in the library with its title and preview image; applied, it fills every display on Retina without black screen, clipping, stretching or white borders; it matches the browser look; the pointer stirs the fluid on the desktop.
 3. With the page inspectable, its console shows no errors, in particular no `file://` texture security error for `LDR_LLL1_0.png`.
-4. Fluid Flow only. Pass: the properties panel shows exactly seven controls in this order: Visual Mode (only Silk Dye), Color Palette, Startup / Flow Pattern, Initial Seed, Flow Vitality, Auto-Rotate Interval, Mouse Interaction. Changing Initial Seed or Startup / Flow Pattern restarts the fluid at once, and the same seed replays the same start; every other control changes in place without clearing the fluid. Blank Start stays dark until the first pointer stroke wakes it; Blank Start with Mouse Interaction Off stays dark with no text. Hover + Drag stirs on hover and harder on drag, Drag Only only on drag, Off not at all. Flow Vitality 0 stops the autonomous flow.
+4. Fluid Flow only. Pass: the properties panel shows exactly seven controls in this order: Visual Mode (only Silk Dye), Color Palette, Startup / Flow Pattern, Initial Seed, Flow Vitality, Auto-Rotate Interval, Mouse Interaction. Changing Initial Seed or Startup / Flow Pattern restarts the fluid at once, and the same seed replays the same start; every other control changes in place without clearing the fluid. Blank Start stays dark until the first pointer stroke wakes it; Blank Start with Mouse Interaction Off stays dark with no text. Hover + Drag stirs on hover and harder on drag, Drag Only only on drag, Off not at all. Flow Vitality 0 stops the autonomous flow while the pointer still stirs. Across the presets and Blank Start: no visible source, dead region or loop, and a calm Rose Dusk Pink look at roughly 30% to 50% coverage.
 
 ## CI
 

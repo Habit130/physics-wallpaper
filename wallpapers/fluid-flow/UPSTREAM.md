@@ -27,15 +27,28 @@ rainbow colours.
   `host-bridge.js`, `controller.js`, `palettes.js`, `gl.js`, `solver.js`,
   `renderers.js`, `silk-dye.js`, `main.js`.
 - **Simulation State Controller** (`controller.js`, new): pure JavaScript with
-  no WebGL. Seeded generator, Random Cycle and five cyclic flow presets, timed
-  crossfade rotation, Blank Start ignition, Flow Vitality, three-way pointer
-  gating and the `applyUserProperties` rules. It returns splats; the solver
-  carries them out.
+  no WebGL. Seeded generators, Random Cycle and five cyclic flow presets,
+  timed crossfade rotation, Blank Start ignition, Flow Vitality, three-way
+  pointer gating and the `applyUserProperties` rules. Each step returns
+  `{ clear, field, splats }`. `field` describes the Driving Field: analytic
+  stream-function primitives (Gaussian lobes, cell modes, a ring current and
+  a double gyre) that evolve slowly and aperiodically, one structure per
+  preset. `splats` are pointer impulses and Dye Replenishment drops: sparse,
+  soft, dye-only drops that fade in over 0.32 s away from the walls. There
+  are no point emitters.
 - **Solver** (`solver.js`): the upstream passes unchanged in substance, with
-  calmer constants (density dissipation 0.45, velocity dissipation 0.5,
-  vorticity 8; upstream 1, 0.2 and 30), a splat pass that applies up to eight
-  splats at once, a palette-free dye field (red = density, green = density x
-  hue), and framebuffers that are disposed when a resize replaces them.
+  calmer constants (density dissipation 0.12, velocity dissipation 0.5,
+  vorticity 8; upstream 1, 0.2 and 30). It adds:
+  - a Driving Field force pass, new in GLSL ES 1.00. It adds the curl of the
+    controller's stream function, with a smooth four-edge envelope in
+    isotropic physical coordinates, after the splats and before curl and
+    projection;
+  - a dye dissipation floor of at least 0.08 that rises with the frame rate,
+    so half-float dye never stops decaying;
+  - a splat pass that applies up to eight splats at once and skips the
+    velocity or dye pass when a batch does not touch it;
+  - a palette-free dye field (red = density, green = density x hue);
+  - framebuffers that are disposed when a resize replaces them.
 - **WebGL plumbing** (`gl.js`): on WebGL 2, half-float fields use linear
   filtering without asking for an extension (upstream required the 32-bit
   float one and otherwise sampled nearest); format probes, framebuffers,
