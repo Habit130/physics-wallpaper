@@ -1,6 +1,7 @@
 // Fluid Flow: the page. Connects the host bridge and the pointer to the
-// Simulation State Controller, carries out its splats on the GPU solver, and
-// draws each frame with the renderer the visual_mode setting selects.
+// Simulation State Controller, carries out its splats and Driving Field on the
+// GPU solver, and draws each frame with the renderer the visual_mode setting
+// selects.
 
 (function (root) {
     'use strict';
@@ -30,6 +31,8 @@
     if (!gpu) return;                // without WebGL the page stays dark and silent
     gpu.resizeCanvas();
     const solver = FluidFlow.solver.create(gpu);
+    const gl = gpu.gl;
+    controller.setAspect(gl.drawingBufferWidth / gl.drawingBufferHeight);
 
     function startSoon () {
         setTimeout(() => { running = true; }, HOST_WAIT_MS);
@@ -111,6 +114,7 @@
         const dt = last === null ? 0 : Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
         last = now;
         if (gpu.resizeCanvas()) {
+            controller.setAspect(gl.drawingBufferWidth / gl.drawingBufferHeight);
             solver.resize();
             if (renderer) renderer.resize();
         }
@@ -120,7 +124,7 @@
             const commands = controller.step(dt);
             if (commands.clear) solver.clear();
             solver.splat(commands.splats);
-            solver.step(dt);
+            solver.step(dt, commands.field);
         }
 
         const settings = controller.getState().settings;

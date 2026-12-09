@@ -25,6 +25,11 @@ SOFTWARE.
 // Fluid Flow: GPU Navier-Stokes fluid solver. The passes (curl, vorticity
 // confinement, divergence, pressure, gradient subtraction, advection) are the
 // upstream script.js solver; the splat pass takes up to eight splats at once.
+// A Driving Field force pass runs first in every step: it adds the curl of
+// the controller's analytic stream function to the velocity, after the
+// splats and before curl, vorticity, projection and advection (Stable Fluids
+// operator splitting, Stam 1999), so projection removes any residual
+// discrete divergence and the curl field renderers read is current.
 //
 // The dye field is palette-free: red holds dye density and green holds density
 // times the gradient coordinate (hue), so advection and dissipation, being
@@ -34,8 +39,12 @@ SOFTWARE.
 // Interface (FluidFlow.solver.create(gpu)):
 //   resize()        fit the fields to the canvas, keeping the fluid
 //   clear()         empty every field
-//   splat(splats)   apply the controller's splats ({ x, y, dx, dy, dye, hue, radius })
-//   step(dt)        advance the fluid by dt seconds
+//   splat(splats)   apply the controller's splats ({ x, y, dx, dy, dye, hue, sigma });
+//                   a batch with no velocity skips the velocity pass, one
+//                   with no dye skips the high-resolution dye pass
+//   step(dt, field) advance the fluid by dt seconds under the controller's
+//                   Driving Field descriptor ({ margin, primitives }; see
+//                   controller.js); a missing or empty field adds no force
 //   fields          read-only views { velocity, curl, dye, dithering } for renderers
 //   dispose()
 
@@ -45,16 +54,32 @@ SOFTWARE.
     const FluidFlow = root.FluidFlow = root.FluidFlow || {};
 
     // Calm, long-lived settings (upstream: dissipation 1 and 0.2, curl 30).
+    // Dye lives about 6 s (half-life 5.8 s) so the Driving Field can stretch
+    // it into ribbons.
     const CONFIG = {
         SIM_RESOLUTION: 128,
         DYE_RESOLUTION: 1024,
-        DENSITY_DISSIPATION: 0.45,
+        DENSITY_DISSIPATION: 0.12,
         VELOCITY_DISSIPATION: 0.5,
         PRESSURE: 0.8,
         PRESSURE_ITERATIONS: 20,
         CURL: 8,
     };
     const MAX_SPLATS = 8;
+    const MAX_PRIMITIVES = 24;
+    // RGBA16F dye stops decaying once a step's relative decay, dissipation x
+    // dt, falls below half an fp16 ULP (2^-11): every value would round back
+    // to itself and freeze into bands. Dye dissipation never goes below 0.08,
+    // nor below 1.25 x 2^-11 / dt, so the floor follows the frame rate
+    // (CONFIG's 0.12 is above it up to about 196 Hz).
+    const DENSITY_FLOOR = 0.08;
+    const HALF_ULP = Math.pow(2, -11);
+    const PRIMITIVE_KINDS = { gauss: 0, mode: 1, ring: 2, gyre: 3 };
+
+    function dyeDissipation (dt) {
+        const frameFloor = dt > 0 ? 1.25 * HALF_ULP / dt : 0;
+        return Math.max(CONFIG.DENSITY_DISSIPATION, DENSITY_FLOOR, frameFloor);
+    }
 
     function create (gpu) {
         const gl = gpu.gl;
@@ -266,8 +291,96 @@ SOFTWARE.
             }
         `));
 
+        // Three vec4 uniforms per primitive; WebGL 1 guarantees only 16
+        // fragment vectors, so take what this GPU allows, up to 24.
+        const uniformVectors = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) || 16;
+        const maxPrimitives = Math.max(1, Math.min(MAX_PRIMITIVES, Math.floor((uniformVectors - 8) / 3)));
+
+        // Driving Field: velocity += curl(E * psi) * dt, curl psi = (dpsi/dy,
+        // -dpsi/dx), psi the sum of the primitives in physical coordinates
+        // (shorter axis 1, origin at the centre) and E the separable quintic
+        // smootherstep (C2, zero slope) four-edge envelope. The curl is a
+        // central difference of the analytic psi, so the force is
+        // divergence-free up to that difference.
+        const forceProgram = gpu.program(vertex, fragment(`
+            precision highp float;
+            precision highp sampler2D;
+
+            varying vec2 vUv;
+            uniform sampler2D uVelocity;
+            uniform vec2 dims;
+            uniform float margin;
+            uniform float dt;
+            uniform int count;
+            uniform vec4 heads[${maxPrimitives}];
+            uniform vec4 shapes[${maxPrimitives}];
+            uniform vec4 waves[${maxPrimitives}];
+
+            const float PI = 3.14159265;
+
+            float tanhApprox (float x) {
+                float t = exp(-2.0 * abs(x));
+                return sign(x) * (1.0 - t) / (1.0 + t);
+            }
+
+            float edge (float d) {
+                float t = clamp(d / margin, 0.0, 1.0);
+                return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+            }
+
+            float psiAt (vec2 uv) {
+                vec2 p = (uv - 0.5) * dims;
+                // keeps cell modes' psi ~ d^2 at the walls: no wall-band jets
+                float window = sin(PI * uv.x) * sin(PI * uv.y);
+                float total = 0.0;
+                for (int i = 0; i < ${maxPrimitives}; i++) {
+                    if (i >= count) break;
+                    vec4 h = heads[i];
+                    vec4 q = shapes[i];
+                    float v;
+                    if (h.x < 0.5) {
+                        vec2 d = p - q.xy;
+                        v = exp(-dot(d, d) / (q.z * q.z));
+                    } else if (h.x < 1.5) {
+                        v = sin(q.x * PI * uv.x) * sin(q.y * PI * uv.y) * window;
+                    } else if (h.x < 2.5) {
+                        vec4 w = waves[i];
+                        vec2 d = p - q.xy;
+                        float r = length(d);
+                        float angle = r > 1e-4 ? atan(d.y, d.x) : 0.0;
+                        float radius = q.z * (1.0 + w.x * sin(3.0 * angle + w.y) + w.z * sin(5.0 * angle + w.w));
+                        v = q.w * (tanhApprox((r - radius) / q.w) - 1.0);
+                    } else {
+                        float X = q.y < 0.5 ? uv.x : uv.y;
+                        float Y = q.y < 0.5 ? uv.y : uv.x;
+                        float x2 = 2.0 * X;
+                        float f = q.x * x2 * x2 + (1.0 - 2.0 * q.x) * x2;
+                        v = sin(PI * f) * sin(PI * Y) * window;
+                    }
+                    total += h.y * v;
+                }
+                vec2 wall = min(uv, 1.0 - uv) * dims;
+                return total * edge(wall.x) * edge(wall.y);
+            }
+
+            void main () {
+                const float eps = 1.0 / 256.0;
+                vec2 ex = vec2(eps / dims.x, 0.0);
+                vec2 ey = vec2(0.0, eps / dims.y);
+                float dpdx = (psiAt(vUv + ex) - psiAt(vUv - ex)) / (2.0 * eps);
+                float dpdy = (psiAt(vUv + ey) - psiAt(vUv - ey)) / (2.0 * eps);
+                vec2 velocity = texture2D(uVelocity, vUv).xy;
+                velocity += vec2(dpdy, -dpdx) * dt;
+                velocity = min(max(velocity, -1000.0), 1000.0);
+                gl_FragColor = vec4(velocity, 0.0, 1.0);
+            }
+        `));
+        const heads = new Float32Array(maxPrimitives * 4);
+        const shapes = new Float32Array(maxPrimitives * 4);
+        const waves = new Float32Array(maxPrimitives * 4);
+
         const programs = [clearProgram, splatProgram, advectionProgram, divergenceProgram,
-            curlProgram, vorticityProgram, pressureProgram, gradientSubtractProgram];
+            curlProgram, vorticityProgram, pressureProgram, gradientSubtractProgram, forceProgram];
 
         const dithering = gpu.createTextureAsync('LDR_LLL1_0.png');
 
@@ -338,20 +451,65 @@ SOFTWARE.
                 points.fill(0);
                 forces.fill(0);
                 dyes.fill(0);
+                let anyForce = false;
+                let anyDye = false;
                 batch.forEach((s, i) => {
-                    let radius = s.radius / 100.0;
-                    if (aspectRatio > 1) radius *= aspectRatio;
-                    points.set([s.x, s.y, radius], i * 3);
+                    // sigma is in shorter-axis units; the shader measures
+                    // distance in height units (x scaled by the aspect).
+                    // controller.js's pointerSigma inverts this for the
+                    // pointer's upstream radius: change both together.
+                    const scale = aspectRatio < 1 ? aspectRatio : 1;
+                    points.set([s.x, s.y, s.sigma * s.sigma * scale * scale], i * 3);
                     forces.set([s.dx, s.dy, 0], i * 3);
                     dyes.set([s.dye, s.dye * s.hue, 0], i * 3);
+                    if (s.dx || s.dy) anyForce = true;
+                    if (s.dye) anyDye = true;
                 });
-                splatInto(velocity, batch.length, points, forces);
-                splatInto(dye, batch.length, points, dyes);
+                if (anyForce) splatInto(velocity, batch.length, points, forces);
+                if (anyDye) splatInto(dye, batch.length, points, dyes);
             }
         }
 
-        function step (dt) {
+        // The Driving Field force pass, at simulation resolution in place on
+        // the velocity double framebuffer (no extra memory).
+        function drive (field, dt) {
+            if (!field || !field.primitives || !field.primitives.length || !(dt > 0)) return;
+            let primitives = field.primitives;
+            if (primitives.length > maxPrimitives) {
+                primitives = primitives.slice()
+                    .sort((a, b) => Math.abs(b.amplitude) - Math.abs(a.amplitude))
+                    .slice(0, maxPrimitives);
+            }
+            heads.fill(0);
+            shapes.fill(0);
+            waves.fill(0);
+            primitives.forEach((p, i) => {
+                const kind = PRIMITIVE_KINDS[p.kind];
+                heads.set([kind, p.amplitude, 0, 0], i * 4);
+                if (p.kind === 'gauss') shapes.set([p.x, p.y, p.size, 0], i * 4);
+                else if (p.kind === 'mode') shapes.set([p.m, p.n, 0, 0], i * 4);
+                else if (p.kind === 'ring') {
+                    shapes.set([p.x, p.y, p.radius, p.width], i * 4);
+                    waves.set(p.waves, i * 4);
+                } else shapes.set([p.e, p.vertical ? 1 : 0, 0, 0], i * 4);
+            });
+            const shorter = Math.min(velocity.width, velocity.height);
+            forceProgram.bind();
+            gl.uniform1i(forceProgram.uniforms.uVelocity, velocity.read.attach(0));
+            gl.uniform2f(forceProgram.uniforms.dims, velocity.width / shorter, velocity.height / shorter);
+            gl.uniform1f(forceProgram.uniforms.margin, Math.max(0.005, field.margin));
+            gl.uniform1f(forceProgram.uniforms.dt, dt);
+            gl.uniform1i(forceProgram.uniforms.count, primitives.length);
+            gl.uniform4fv(forceProgram.uniforms.heads, heads);
+            gl.uniform4fv(forceProgram.uniforms.shapes, shapes);
+            gl.uniform4fv(forceProgram.uniforms.waves, waves);
+            gpu.blit(velocity.write);
+            velocity.swap();
+        }
+
+        function step (dt, field) {
             gl.disable(gl.BLEND);
+            drive(field, dt);
 
             curlProgram.bind();
             gl.uniform2f(curlProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
@@ -410,7 +568,7 @@ SOFTWARE.
                 gl.uniform2f(advectionProgram.uniforms.dyeTexelSize, dye.texelSizeX, dye.texelSizeY);
             gl.uniform1i(advectionProgram.uniforms.uVelocity, velocity.read.attach(0));
             gl.uniform1i(advectionProgram.uniforms.uSource, dye.read.attach(1));
-            gl.uniform1f(advectionProgram.uniforms.dissipation, CONFIG.DENSITY_DISSIPATION);
+            gl.uniform1f(advectionProgram.uniforms.dissipation, dyeDissipation(dt));
             gpu.blit(dye.write);
             dye.swap();
         }
