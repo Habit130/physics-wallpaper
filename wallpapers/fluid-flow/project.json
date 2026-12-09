@@ -2,7 +2,7 @@
   "title": "Fluid Flow",
   "type": "web",
   "file": "index.html",
-  "description": "Stage 2: a calm, self-sustaining GPU fluid on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Five cyclic flow presets with optional timed rotation, or Blank Start ignited by your first pointer stroke; five palettes with Rose Dusk Pink by default; an optional seed replays an evolution. Runs fully offline.",
+  "description": "Stage 2: a calm, self-sustaining GPU fluid on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Five cyclic flow presets with optional timed rotation, or Blank Start ignited by your first pointer stroke; three visual modes (Silk Dye, Flow-Field Particle Trails, Liquid Surface Ripples) and five palettes with Rose Dusk Pink by default; an optional seed replays an evolution. Runs fully offline.",
   "preview": "preview.jpg",
   "general": {
     "properties": {
@@ -12,7 +12,9 @@
         "type": "combo",
         "value": "silk-dye",
         "options": [
-          { "label": "Silk Dye", "value": "silk-dye" }
+          { "label": "Silk Dye", "value": "silk-dye" },
+          { "label": "Flow-Field Particle Trails", "value": "particle-trails" },
+          { "label": "Liquid Surface Ripples", "value": "liquid-ripples" }
         ]
       },
       "color_palette": {

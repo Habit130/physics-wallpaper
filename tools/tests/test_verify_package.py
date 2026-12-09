@@ -187,7 +187,11 @@ def valid_properties():
             "text": "Visual Mode",
             "type": "combo",
             "value": "silk-dye",
-            "options": [{"label": "Silk Dye", "value": "silk-dye"}],
+            "options": [
+                {"label": "Silk Dye", "value": "silk-dye"},
+                {"label": "Flow-Field Particle Trails", "value": "particle-trails"},
+                {"label": "Liquid Surface Ripples", "value": "liquid-ripples"},
+            ],
         },
         "flow_vitality": {
             "order": 1,
@@ -256,8 +260,8 @@ class PropertiesTest(VerifierTestCase):
         self.assertFailsWith('"initial_seed" needs a default "value"')
 
     def test_combo_default_missing_from_options_fails(self):
-        self.change("visual_mode", value="particle-trails")
-        self.assertFailsWith('"visual_mode" default "particle-trails" is not one of its options')
+        self.change("visual_mode", value="neon-smoke")
+        self.assertFailsWith('"visual_mode" default "neon-smoke" is not one of its options')
 
     def test_combo_without_options_fails(self):
         self.change("visual_mode", options=[])
