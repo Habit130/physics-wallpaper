@@ -182,15 +182,14 @@ class ManifestTest(VerifierTestCase):
 def valid_properties():
     """One property of each supported type, shaped as Wallpaper Engine stores them."""
     return {
-        "visual_mode": {
+        "visual_style": {
             "order": 0,
-            "text": "Visual Mode",
+            "text": "Visual Style",
             "type": "combo",
             "value": "silk-dye",
             "options": [
                 {"label": "Silk Dye", "value": "silk-dye"},
-                {"label": "Flow-Field Particle Trails", "value": "particle-trails"},
-                {"label": "Liquid Surface Ripples", "value": "liquid-ripples"},
+                {"label": "Moonlit Silver", "value": "moonlit-silver"},
             ],
         },
         "flow_vitality": {
@@ -246,7 +245,7 @@ class PropertiesTest(VerifierTestCase):
         self.assertFailsWith('"general"')
 
     def test_properties_that_are_not_an_object_fail(self):
-        self.set_properties([valid_properties()["visual_mode"]])
+        self.set_properties([valid_properties()["visual_style"]])
         self.assertFailsWith('"properties"')
 
     def test_property_that_is_not_an_object_fails(self):
@@ -260,24 +259,24 @@ class PropertiesTest(VerifierTestCase):
         self.assertFailsWith('"initial_seed" needs a default "value"')
 
     def test_combo_default_missing_from_options_fails(self):
-        self.change("visual_mode", value="neon-smoke")
-        self.assertFailsWith('"visual_mode" default "neon-smoke" is not one of its options')
+        self.change("visual_style", value="neon-smoke")
+        self.assertFailsWith('"visual_style" default "neon-smoke" is not one of its options')
 
     def test_combo_without_options_fails(self):
-        self.change("visual_mode", options=[])
-        self.assertFailsWith('"visual_mode" needs a non-empty "options" list')
+        self.change("visual_style", options=[])
+        self.assertFailsWith('"visual_style" needs a non-empty "options" list')
 
     def test_combo_options_that_are_not_a_list_fail(self):
-        self.change("visual_mode", options={"label": "Silk Dye", "value": "silk-dye"})
-        self.assertFailsWith('"visual_mode" needs a non-empty "options" list')
+        self.change("visual_style", options={"label": "Silk Dye", "value": "silk-dye"})
+        self.assertFailsWith('"visual_style" needs a non-empty "options" list')
 
     def test_combo_option_without_label_and_value_fails(self):
-        self.change("visual_mode", options=[{"label": "Silk Dye", "value": "silk-dye"}, {"value": "x"}])
-        self.assertFailsWith('"visual_mode" option 2 needs a "label" and a "value"')
+        self.change("visual_style", options=[{"label": "Silk Dye", "value": "silk-dye"}, {"value": "x"}])
+        self.assertFailsWith('"visual_style" option 2 needs a "label" and a "value"')
 
     def test_combo_default_must_match_option_json_type(self):
-        self.change("visual_mode", value="1", options=[{"label": "One", "value": 1}])
-        self.assertFailsWith('"visual_mode" default "1" is not one of its options')
+        self.change("visual_style", value="1", options=[{"label": "One", "value": 1}])
+        self.assertFailsWith('"visual_style" default "1" is not one of its options')
 
     def test_slider_default_above_max_fails(self):
         self.change("flow_vitality", value=101)

@@ -22,7 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-// Fluid Flow: the Silk Dye renderer (visual_mode "silk-dye", the default).
+// Fluid Flow: the Silk Dye renderer (registered as "silk-dye").
 //
 // Maps dye density through a filmic exposure curve (1 - e^-kd, which never
 // reaches white however much dye builds up) and its hue coordinate through the

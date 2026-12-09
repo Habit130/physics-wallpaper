@@ -43,12 +43,14 @@ SOFTWARE.
 
         let halfFloat;
         let supportLinearFiltering;
-        let colorBufferFloat = null;
         if (isWebGL2) {
-            colorBufferFloat = gl.getExtension('EXT_color_buffer_float');
-            // WebGL 2 filters half-float textures without an extension (upstream
+            // Enabling EXT_color_buffer_float is what makes the half-float
+            // formats renderable on some drivers (without it they probe as
+            // incomplete and this returns null); keep the call. WebGL 2
+            // filters half-float textures without an extension (upstream
             // asked for the 32-bit float one and fell back to blocky nearest
             // sampling without it).
+            gl.getExtension('EXT_color_buffer_float');
             supportLinearFiltering = true;
         } else {
             halfFloat = gl.getExtension('OES_texture_half_float');
@@ -71,13 +73,8 @@ SOFTWARE.
             formatR = formatRGBA;
         }
         if (!formatRGBA || !formatRG || !formatR) return null;
-        // 32-bit float RGBA for state that half floats would quantize (such as
-        // particle positions); falls back to the half-float format without it.
-        let formatPrecise = formatRGBA;
-        if (colorBufferFloat && supportsRenderFormat(gl.RGBA32F, gl.RGBA, gl.FLOAT))
-            formatPrecise = { internalFormat: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT };
 
-        const ext = { formatRGBA, formatRG, formatR, formatPrecise, halfFloatTexType, supportLinearFiltering: !!supportLinearFiltering };
+        const ext = { formatRGBA, formatRG, formatR, halfFloatTexType, supportLinearFiltering: !!supportLinearFiltering };
         const linear = ext.supportLinearFiltering ? gl.LINEAR : gl.NEAREST;
 
         function supportedFormat (internalFormat, format, type) {
@@ -205,17 +202,6 @@ SOFTWARE.
                 gl.clear(gl.COLOR_BUFFER_BIT);
             }
             gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
-        }
-
-        // Draws `count` vertices of `mode` from `buffer` (vec2 aPosition per
-        // vertex) with the bound program, then restores the full-screen quad
-        // that blit and every other pass rely on.
-        function drawArrays (buffer, mode, count) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-            gl.drawArrays(mode, 0, count);
-            gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
         }
 
         // A framebuffer with one texture. `view` is the read-only handle handed
@@ -362,7 +348,6 @@ SOFTWARE.
             compileShader,
             program,
             blit,
-            drawArrays,
             createFBO,
             createDoubleFBO,
             resizeDoubleFBO,

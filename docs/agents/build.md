@@ -23,7 +23,7 @@ Name the test file as above: Node.js versions differ in how they expand a direct
 - Flow Vitality: 0 stops the field and the drops while the pointer still stirs, and higher vitality gives a stronger, faster field without more dye;
 - the three mouse modes, pointer dye bounds, and the pointer stroke size at any aspect;
 - the `applyUserProperties` rules (restart on `initial_seed` or `flow_pattern` only, partial deliveries, slider clamping) and that every `project.json` default and combo option matches the controller;
-- the three `visual_mode` values (`silk-dye` default, `particle-trails`, `liquid-ripples`): switching among them in any order never restarts or changes the evolution, and an unknown value keeps the current mode.
+- the six-control manifest (no `visual_mode`), and that a legacy cached `visual_mode` payload (`particle-trails`, `liquid-ripples`, `silk-dye` or anything else) is silently ignored: no restart, no change to the six settings.
 
 The renderers themselves (WebGL) have no automated test; the manual browser and WallpaperMachine checks below cover them.
 
@@ -65,12 +65,10 @@ Fluid Flow (it has no `?debug=1` and no panel):
    - Blank Start clears and stays dark until the pointer moves, then a gradual full-screen flow wakes and runs along the stroke;
    - Blank Start with `mouse_mode` `off` stays dark and silent;
    - `flow_vitality` 0 stops the autonomous flow and the dye drops, while the pointer still stirs.
-4. Visual modes, switched from the console with `wallpaperPropertyListener.applyUserProperties({ visual_mode: { value: 'particle-trails' } })` (then `'liquid-ripples'`, then `'silk-dye'`), each watched for a minute. Pass:
-   - **Flow-Field Particle Trails**: fine one-pixel luminous streamlines of medium length follow the flow, vortices and shear layers read clearly, still regions stay dark, and there is no coloured smoke, no dots or arrows;
-   - **Liquid Surface Ripples**: a deep dark liquid surface whose soft sheen and highlights move with the flow, with no grid, stripe or speckle pattern and no hard plastic emboss;
-   - each switch keeps the fluid running without a restart; Particle Trails builds its trails up again over about a second after the switch;
-   - with each mode, `color_palette` switches fade in place, and under `moonlit-silver` the trails are pure starlight silver;
-   - resizing the window and switching modes many times leaves no console errors.
+4. Legacy `visual_mode` payloads, delivered from the console with `wallpaperPropertyListener.applyUserProperties({ visual_mode: { value: 'particle-trails' } })` (then `'liquid-ripples'`, then `'silk-dye'`). Pass:
+   - Silk Dye keeps running without a restart, a clear or any interruption, and the six settings are unchanged;
+   - `color_palette` switches still fade in place afterwards;
+   - resizing the window leaves no console errors.
 5. Stop the server.
 
 ### Manual WallpaperMachine check
@@ -78,7 +76,7 @@ Fluid Flow (it has no `?debug=1` and no panel):
 1. In WallpaperMachine choose `+ Import` (`+ 导入`) and pick one package directory, `wallpapers/fluid-baseline` or `wallpapers/fluid-flow`; repeat for the other. Do not use Linked Folders: on WallpaperMachine 1.18.2, linking the parent `wallpapers` directory reported 0 wallpapers, and linking one package directory imported its files one by one instead of the wallpaper (ticket #5).
 2. Pass: each package appears in the library with its title and preview image; applied, it fills every display on Retina without black screen, clipping, stretching or white borders; it matches the browser look; the pointer stirs the fluid on the desktop.
 3. With the page inspectable, its console shows no errors, in particular no `file://` texture security error for `LDR_LLL1_0.png`.
-4. Fluid Flow only. Pass: the properties panel shows exactly seven controls in this order: Visual Mode (Silk Dye, Flow-Field Particle Trails, Liquid Surface Ripples; Silk Dye by default), Color Palette, Startup / Flow Pattern, Initial Seed, Flow Vitality, Auto-Rotate Interval, Mouse Interaction. Changing Initial Seed or Startup / Flow Pattern restarts the fluid at once, and the same seed replays the same start; every other control changes in place without clearing the fluid. Blank Start stays dark until the first pointer stroke wakes it; Blank Start with Mouse Interaction Off stays dark with no text. Hover + Drag stirs on hover and harder on drag, Drag Only only on drag, Off not at all. Flow Vitality 0 stops the autonomous flow while the pointer still stirs. Across the presets and Blank Start: no visible source, dead region or loop, and a calm Rose Dusk Pink look at roughly 30% to 50% coverage. Each of the three visual modes renders smoothly on Retina with the look described in the browser check, and switching modes or palettes keeps the flow running.
+4. Fluid Flow only. Pass: the properties panel shows exactly six controls in this order: Color Palette, Startup / Flow Pattern, Initial Seed, Flow Vitality, Auto-Rotate Interval, Mouse Interaction (no Visual Mode). Changing Initial Seed or Startup / Flow Pattern restarts the fluid at once, and the same seed replays the same start; every other control changes in place without clearing the fluid. Blank Start stays dark until the first pointer stroke wakes it; Blank Start with Mouse Interaction Off stays dark with no text. Hover + Drag stirs on hover and harder on drag, Drag Only only on drag, Off not at all. Flow Vitality 0 stops the autonomous flow while the pointer still stirs. Across the presets and Blank Start: no visible source, dead region or loop, and a calm Rose Dusk Pink look at roughly 30% to 50% coverage. Silk Dye renders smoothly on Retina with the look described in the browser check, and switching palettes keeps the flow running; a previously cached `visual_mode` preference from an older import is ignored with no console error.
 
 ## CI
 
