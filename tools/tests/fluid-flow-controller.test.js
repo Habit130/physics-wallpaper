@@ -511,6 +511,22 @@ test('startup drops follow the aspect set before the first step, as on a first l
     }
 });
 
+test('startup drops follow the vitality in force at the first step', () => {
+    // The host may deliver a restart and a vitality change in separate payloads.
+    const stopped = started({ flow_pattern: 'twin-vortex-orbit', initial_seed: 'dusk' });
+    stopped.applyUserProperties(props({ flow_vitality: 0 }));
+    const quiet = stopped.step(1 / 60);
+    assert.equal(quiet.clear, true);
+    assert.equal(autoSplats([quiet]).length, 0);
+    assert.equal(quiet.field.primitives.length, 0);
+
+    const woken = started({ flow_pattern: 'twin-vortex-orbit', flow_vitality: 0, initial_seed: 'dusk' });
+    woken.applyUserProperties(props({ flow_vitality: 45 }));
+    const first = woken.step(1 / 60);
+    assert.equal(first.splats.filter(splat => splat.source === 'drop').length, 4);
+    assert.ok(active(first.field));
+});
+
 test('changing the aspect keeps the evolution running without a restart', () => {
     const controller = started({ initial_seed: 'dusk' });
     run(controller, 5);

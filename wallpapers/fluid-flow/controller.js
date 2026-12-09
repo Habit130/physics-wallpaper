@@ -503,6 +503,8 @@
 
         // The pointer's splat radius (upstream units) as a shorter-axis sigma,
         // giving exactly the point-emitter era's stroke size at any aspect.
+        // solver.js's splat() turns sigma back into the upstream shader
+        // metric: change both together.
         function pointerSigma (radius) {
             const r = radius / 100;
             return W >= H ? Math.sqrt(r * W / H) : Math.sqrt(r) * H / W;
