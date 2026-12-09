@@ -1,7 +1,7 @@
 // Fluid Flow: the pluggable visual renderer registry.
 //
-// A renderer draws the live fluid one way. It is registered under its
-// visual_mode value with a factory, and the page keeps one renderer active:
+// A renderer draws the live fluid one way. It is registered under an id
+// with a factory, and the page keeps one renderer active:
 //
 //   FluidFlow.renderers.register(id, gpu => renderer)
 //
@@ -10,10 +10,10 @@
 //
 //   resize()                  the canvas changed size; reallocate its own
 //                             framebuffers, disposing those it replaces
-//   update(fields, dt)        advance any state of its own (particles, trails)
+//   update(fields, dt)        advance any state of its own
 //   render(fields, palette, params)
 //                             draw the frame to the canvas
-//   dispose()                 free everything it allocated (on a mode switch)
+//   dispose()                 free everything it allocated
 //
 // `fields` holds read-only views of the solver's live fields: velocity, curl,
 // dye (red = density, green = density x hue) and the dithering noise. Each

@@ -3,7 +3,7 @@
 // Each palette gives every renderer the same coordinated colours:
 //   base      the deep canvas tint behind the fluid
 //   gradient  four stops the dye's hue coordinate (0..1) runs through
-//   glow      tint of soft glow (Silk Dye bloom, particle glow)
+//   glow      tint of soft glow (the Silk Dye bloom)
 //   specular  tint of highlights and sheen
 // Colours are display-space RGB in 0..1, written as hex for readability.
 

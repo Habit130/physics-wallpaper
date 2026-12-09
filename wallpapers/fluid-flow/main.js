@@ -1,7 +1,6 @@
 // Fluid Flow: the page. Connects the host bridge and the pointer to the
 // Simulation State Controller, carries out its splats and Driving Field on the
-// GPU solver, and draws each frame with the renderer the visual_mode setting
-// selects.
+// GPU solver, and draws each frame with the Silk Dye renderer.
 
 (function (root) {
     'use strict';
@@ -18,7 +17,10 @@
     // the Auto-Rotate clock, which counts simulated seconds.
     const MAX_DT = 1 / 30;
     const PALETTE_FADE_SECONDS = 1.5;
-    const FALLBACK_MODE = 'silk-dye';
+    // The one renderer the page draws with. A legacy cached visual_mode
+    // payload from an older install names a renderer that no longer exists;
+    // the controller ignores it, so this never changes.
+    const RENDERER_ID = 'silk-dye';
 
     const controller = FluidFlow.controller.createController();
     let running = false;
@@ -69,16 +71,11 @@
     });
     root.addEventListener('blur', leave);
 
-    // The renderer follows visual_mode; switching keeps the fluid as it is.
+    // Silk Dye is the only renderer; the registry still resolves it so a
+    // future renderer can plug in without touching the solver.
     let renderer = null;
-    let rendererMode = null;
-    function rendererFor (mode) {
-        if (!FluidFlow.renderers.has(mode)) mode = FALLBACK_MODE;
-        if (mode !== rendererMode) {
-            if (renderer) renderer.dispose();
-            renderer = FluidFlow.renderers.create(mode, gpu);
-            rendererMode = mode;
-        }
+    function activeRenderer () {
+        if (!renderer) renderer = FluidFlow.renderers.create(RENDERER_ID, gpu);
         return renderer;
     }
 
@@ -128,7 +125,7 @@
         }
 
         const settings = controller.getState().settings;
-        const active = rendererFor(settings.visual_mode);
+        const active = activeRenderer();
         active.update(solver.fields, dt);
         active.render(solver.fields, paletteFor(settings.color_palette, dt), { time });
         root.requestAnimationFrame(frame);

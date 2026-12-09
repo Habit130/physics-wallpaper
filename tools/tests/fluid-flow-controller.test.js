@@ -108,11 +108,17 @@ test('every manifest default is the controller default', () => {
     assert.deepEqual(Object.keys(settings).sort(), Object.keys(MANIFEST_PROPERTIES).sort());
 });
 
-test('visual_mode offers Silk Dye (default), Flow-Field Particle Trails and Liquid Surface Ripples', () => {
-    assert.deepEqual(PROPERTY_OPTIONS.visual_mode, ['silk-dye', 'particle-trails', 'liquid-ripples']);
-    assert.equal(createController().getState().settings.visual_mode, 'silk-dye');
-    assert.deepEqual(MANIFEST_PROPERTIES.visual_mode.options.map(option => option.label),
-        ['Silk Dye', 'Flow-Field Particle Trails', 'Liquid Surface Ripples']);
+test('the manifest declares exactly the six Silk Dye controls, with no visual_mode', () => {
+    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES), [
+        'color_palette', 'flow_pattern', 'initial_seed', 'flow_vitality', 'auto_rotate', 'mouse_mode',
+    ]);
+    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].text), [
+        'Color Palette', 'Startup / Flow Pattern', 'Initial Seed', 'Flow Vitality', 'Auto-Rotate Interval', 'Mouse Interaction',
+    ]);
+    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].order), [0, 1, 2, 3, 4, 5]);
+    assert.ok(!('visual_mode' in MANIFEST_PROPERTIES));
+    assert.ok(!('visual_mode' in PROPERTY_OPTIONS));
+    assert.ok(!('visual_mode' in createController().getState().settings));
 });
 
 test('every manifest combo offers exactly the values the controller accepts', () => {
@@ -152,7 +158,7 @@ test('changing initial_seed or flow_pattern restarts the evolution', () => {
 
 test('changing any other setting updates in place without a restart', () => {
     const changes = [
-        ['visual_mode', 'particle-trails'], ['visual_mode', 'liquid-ripples'], ['color_palette', 'moonlit-silver'],
+        ['color_palette', 'moonlit-silver'],
         ['flow_vitality', 80], ['auto_rotate', '30m'], ['mouse_mode', 'off'],
     ];
     for (const [name, value] of changes) {
@@ -174,21 +180,24 @@ test('flow_vitality is clamped to 0..100 and rounded; non-numbers are ignored', 
 test('an unknown combo value or property is ignored', () => {
     const controller = createController();
     controller.applyUserProperties(props({
-        visual_mode: 'neon-smoke', color_palette: 'neon', flow_pattern: 'spiral', surprise: 1,
+        color_palette: 'neon', flow_pattern: 'spiral', surprise: 1,
     }));
     assert.deepEqual(controller.getState().settings, MANIFEST_DEFAULTS);
 });
 
-test('switching visual_mode back and forth never restarts, and an unknown mode keeps the current one', () => {
+test('a legacy visual_mode payload is silently ignored and never restarts or alters the settings', () => {
+    for (const mode of ['particle-trails', 'liquid-ripples', 'silk-dye', 'neon-smoke', '', null, 3]) {
+        const controller = createController();
+        assert.deepEqual(controller.applyUserProperties(props({ visual_mode: mode })), { reset: false }, String(mode));
+        assert.deepEqual(controller.getState().settings, MANIFEST_DEFAULTS, String(mode));
+    }
+    // A legacy value arriving alongside a real change must not block it.
     const controller = createController();
-    for (const mode of ['particle-trails', 'liquid-ripples', 'silk-dye', 'liquid-ripples', 'particle-trails']) {
-        assert.deepEqual(controller.applyUserProperties(props({ visual_mode: mode })), { reset: false }, mode);
-        assert.equal(controller.getState().settings.visual_mode, mode);
-    }
-    for (const bad of ['Particle Trails', '', null, 3, 'silk_dye']) {
-        assert.deepEqual(controller.applyUserProperties(props({ visual_mode: bad })), { reset: false }, String(bad));
-        assert.equal(controller.getState().settings.visual_mode, 'particle-trails', String(bad));
-    }
+    assert.deepEqual(
+        controller.applyUserProperties(props({ visual_mode: 'particle-trails', color_palette: 'aurora' })),
+        { reset: false });
+    assert.equal(controller.getState().settings.color_palette, 'aurora');
+    assert.ok(!('visual_mode' in controller.getState().settings));
 });
 
 test('initial_seed is read as trimmed text', () => {
@@ -817,6 +826,8 @@ test('live setting changes leave the running evolution untouched', () => {
         ['visual_mode', 'particle-trails'], ['visual_mode', 'liquid-ripples'], ['color_palette', 'abyssal'],
         ['auto_rotate', '30m'], ['mouse_mode', 'drag-only'],
     ];
+    // The legacy visual_mode entries only prove the running evolution is untouched;
+    // that the value itself is ignored lives with the applyUserProperties tests above.
     for (const [name, value] of changes) {
         const controller = started({ initial_seed: 'dusk' });
         run(controller, 20);
