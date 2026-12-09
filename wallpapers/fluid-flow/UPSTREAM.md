@@ -25,7 +25,8 @@ rainbow colours.
 - **Layout**: the single upstream script is split into plain scripts loaded in
   order by `index.html` (no modules, bundler or build step):
   `host-bridge.js`, `controller.js`, `palettes.js`, `gl.js`, `solver.js`,
-  `renderers.js`, `silk-dye.js`, `main.js`.
+  `renderers.js`, `silk-dye.js`, `particle-trails.js`, `liquid-ripples.js`,
+  `main.js`.
 - **Simulation State Controller** (`controller.js`, new): pure JavaScript with
   no WebGL. Seeded generators, Random Cycle and five cyclic flow presets,
   timed crossfade rotation, Blank Start ignition, Flow Vitality, three-way
@@ -52,7 +53,11 @@ rainbow colours.
 - **WebGL plumbing** (`gl.js`): on WebGL 2, half-float fields use linear
   filtering without asking for an extension (upstream required the 32-bit
   float one and otherwise sampled nearest); format probes, framebuffers,
-  fragment shaders and the dithering texture can all be freed.
+  fragment shaders and the dithering texture can all be freed. Every program
+  binds `aPosition` to attribute 0; a 32-bit float format (`formatPrecise`,
+  falling back to half float) serves renderer state such as particle
+  positions; `drawArrays` draws a renderer's own vertex buffer and restores
+  the full-screen quad.
 - **Renderers** (`renderers.js`, new): a registry keyed by `visual_mode`; a
   renderer reads the solver's fields through read-only views and owns its
   own framebuffers.
@@ -60,6 +65,15 @@ rainbow colours.
   palette mapping, filmic exposure and toe, silk relief shading with a faint
   sheen, a palette-tinted glow from the upstream bloom chain, a highlight
   shoulder, and blue-noise dithering on every frame.
+- **Flow-Field Particle Trails** (`particle-trails.js`, new; no upstream
+  code): GPU particles in a float state texture, advected by the live
+  velocity with a midpoint step, each drawing a one-pixel segment into a
+  half-float trail buffer that fades with a fixed time constant. Lit by local
+  flow speed, faded over each particle's lifespan, tinted by the palette.
+- **Liquid Surface Ripples** (`liquid-ripples.js`, new; no upstream code): a
+  height field from the smoothed dye and a broad Bernoulli-like speed dip,
+  eased over time, lit with softened Fresnel against a dim palette-tinted sky
+  and two broad specular lobes.
 - **Palettes** (`palettes.js`, new): Rose Dusk Pink (default), Aurora
   Cyan-Violet, Abyssal Bioluminescence, Amber Ember and Moonlit Silver.
 - **Host** (`host-bridge.js`, new; `project.json`): the seven

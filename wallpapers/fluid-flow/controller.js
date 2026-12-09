@@ -87,7 +87,7 @@
     ];
 
     const PROPERTY_OPTIONS = {
-        visual_mode: ['silk-dye'],
+        visual_mode: ['silk-dye', 'particle-trails', 'liquid-ripples'],
         color_palette: ['rose-dusk', 'aurora', 'abyssal', 'amber-ember', 'moonlit-silver'],
         flow_pattern: ['random-cycle', 'blank-start'].concat(PRESETS),
         auto_rotate: ['off', '10m', '30m'],
