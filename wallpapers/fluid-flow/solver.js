@@ -456,6 +456,8 @@ SOFTWARE.
                 batch.forEach((s, i) => {
                     // sigma is in shorter-axis units; the shader measures
                     // distance in height units (x scaled by the aspect).
+                    // controller.js's pointerSigma inverts this for the
+                    // pointer's upstream radius: change both together.
                     const scale = aspectRatio < 1 ? aspectRatio : 1;
                     points.set([s.x, s.y, s.sigma * s.sigma * scale * scale], i * 3);
                     forces.set([s.dx, s.dy, 0], i * 3);

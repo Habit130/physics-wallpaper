@@ -494,6 +494,23 @@ test('drops land away from the walls, sized the same in landscape and portrait',
     }
 });
 
+test('startup drops follow the aspect set before the first step, as on a first launch', () => {
+    for (const aspect of [9 / 16, 10 / 16, 2.4]) {
+        for (let i = 0; i < 40; i++) {
+            // The page builds the controller first and learns the aspect after.
+            const controller = createController({ entropy: () => (i + 0.5) / 40 });
+            controller.setAspect(aspect);
+            const startup = controller.step(1 / 60).splats.filter(splat => splat.source === 'drop');
+            assert.equal(startup.length, 4);
+            const [W, H] = dimsOf(aspect);
+            for (const drop of startup) {
+                const wall = Math.min(drop.x * W, (1 - drop.x) * W, drop.y * H, (1 - drop.y) * H);
+                assert.ok(wall >= 0.29 - 1e-9, `aspect ${aspect.toFixed(2)}: ${wall.toFixed(3)} from a wall`);
+            }
+        }
+    }
+});
+
 test('changing the aspect keeps the evolution running without a restart', () => {
     const controller = started({ initial_seed: 'dusk' });
     run(controller, 5);

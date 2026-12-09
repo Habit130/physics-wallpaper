@@ -112,8 +112,7 @@
     const FIELD = {
         strength: 30,            // texels/s^2 per unit peak speed of psi (shorter axis = 128 texels)
         margin: 0.12,            // boundary envelope width, shorter-axis units
-        background: 0.4,         // weight of the shared low-wavenumber cell modes under every preset
-        sparkBackground: 0.35,   // the least background Blank Start runs with
+        background: 0.4,         // weight of the shared low-wavenumber cell modes under every flow
         gains: {
             'twin-vortex-orbit': 1.3,
             'counter-rotating-vortex-street': 1,
@@ -130,7 +129,7 @@
         peak: 0.45,              // dye density at the centre (x 0.75..1.25)
         ramp: 0.32,              // seconds each drop fades in over
         margin: 0.15,            // centres keep this + sigma from every wall
-        startup: 4,              // drops at a (re)start when vitality > 0
+        startup: 4,              // drops on the first step after a (re)start, when vitality > 0
     };
     // Pointer impulses: velocity per unit of pointer travel (texture coordinates),
     // dye per unit of travel (capped per sample) and splat radius (upstream
@@ -397,7 +396,7 @@
         let dormant;        // Blank Start before its first stroke
         let wake;           // seconds since Blank Start woke, or Infinity
         let pending;        // pointer splats waiting for the next step
-        let clearNext;
+        let clearNext;      // true until the first step after a (re)start
         let drops;          // drops still fading in
         let dropClock;      // drop-rate time since the last drop
         let dropNext;       // drop-rate time until the next one
@@ -436,8 +435,6 @@
             if (preset === 'random-cycle')
                 preset = PRESETS[Math.floor(rng() * PRESETS.length)];
             flow = newFlow(preset);
-            if (settings.flow_vitality > 0)
-                for (let i = 0; i < DROPS.startup; i++) spawnDrop();
         }
 
         function ignite (x, y, dx, dy) {
@@ -581,8 +578,7 @@
                 primitives = primitives.concat(scaled(flow.primitives(fieldTime, W, H), (1 - blend) * gainOf(flow)));
             if (blend > 0)
                 primitives = primitives.concat(scaled(incoming.primitives(fieldTime, W, H), blend * gainOf(incoming)));
-            const backgroundWeight = flow.preset ? FIELD.background : Math.max(FIELD.background, FIELD.sparkBackground);
-            primitives = primitives.concat(nodePrimitives(background, fieldTime, W, H, backgroundWeight));
+            primitives = primitives.concat(nodePrimitives(background, fieldTime, W, H, FIELD.background));
             return scaled(primitives.slice(0, FIELD.maxPrimitives), weight * FIELD.strength);
         }
 
@@ -592,6 +588,10 @@
             pending = [];
             const clear = clearNext;
             clearNext = false;
+            // Startup drops wait for the first step, so they are placed for
+            // the aspect the page has set by then.
+            if (clear && flow && settings.flow_vitality > 0)
+                for (let i = 0; i < DROPS.startup; i++) spawnDrop();
 
             simTime += dt;
             fieldTime += dt * tempo();
