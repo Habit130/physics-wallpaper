@@ -179,6 +179,137 @@ class ManifestTest(VerifierTestCase):
         self.assertFailsWith("outside the package")
 
 
+def valid_properties():
+    """One property of each supported type, shaped as Wallpaper Engine stores them."""
+    return {
+        "visual_mode": {
+            "order": 0,
+            "text": "Visual Mode",
+            "type": "combo",
+            "value": "silk-dye",
+            "options": [{"label": "Silk Dye", "value": "silk-dye"}],
+        },
+        "flow_vitality": {
+            "order": 1,
+            "text": "Flow Vitality",
+            "type": "slider",
+            "min": 0,
+            "max": 100,
+            "value": 45,
+            "fraction": False,
+        },
+        "initial_seed": {"order": 2, "text": "Initial Seed", "type": "textinput", "value": ""},
+        "show_glow": {"order": 3, "text": "Glow", "type": "bool", "value": True},
+        "tint": {"order": 4, "text": "Tint", "type": "color", "value": "1 0.5 0.25"},
+    }
+
+
+class PropertiesTest(VerifierTestCase):
+    def set_general(self, general):
+        manifest = json.loads((self.pkg / "project.json").read_text())
+        manifest["general"] = general
+        (self.pkg / "project.json").write_text(json.dumps(manifest))
+
+    def set_properties(self, properties):
+        self.set_general({"properties": properties})
+
+    def change(self, name, **fields):
+        properties = valid_properties()
+        for key, value in fields.items():
+            if value is None:
+                properties[name].pop(key)
+            else:
+                properties[name][key] = value
+        self.set_properties(properties)
+
+    def test_package_without_properties_passes(self):
+        self.assertPasses()
+
+    def test_valid_properties_of_every_supported_type_pass(self):
+        self.set_properties(valid_properties())
+        self.assertPasses()
+
+    def test_unsupported_property_type_fails(self):
+        self.change("show_glow", type="checkbox")
+        self.assertFailsWith('"show_glow"')
+
+    def test_missing_property_type_fails(self):
+        self.change("show_glow", type=None)
+        self.assertFailsWith('"show_glow"')
+
+    def test_general_that_is_not_an_object_fails(self):
+        self.set_general(["properties"])
+        self.assertFailsWith('"general"')
+
+    def test_properties_that_are_not_an_object_fail(self):
+        self.set_properties([valid_properties()["visual_mode"]])
+        self.assertFailsWith('"properties"')
+
+    def test_property_that_is_not_an_object_fails(self):
+        properties = valid_properties()
+        properties["show_glow"] = True
+        self.set_properties(properties)
+        self.assertFailsWith('"show_glow"')
+
+    def test_property_without_default_value_fails(self):
+        self.change("initial_seed", value=None)
+        self.assertFailsWith('"initial_seed" needs a default "value"')
+
+    def test_combo_default_missing_from_options_fails(self):
+        self.change("visual_mode", value="particle-trails")
+        self.assertFailsWith('"visual_mode" default "particle-trails" is not one of its options')
+
+    def test_combo_without_options_fails(self):
+        self.change("visual_mode", options=[])
+        self.assertFailsWith('"visual_mode" needs a non-empty "options" list')
+
+    def test_combo_options_that_are_not_a_list_fail(self):
+        self.change("visual_mode", options={"label": "Silk Dye", "value": "silk-dye"})
+        self.assertFailsWith('"visual_mode" needs a non-empty "options" list')
+
+    def test_combo_option_without_label_and_value_fails(self):
+        self.change("visual_mode", options=[{"label": "Silk Dye", "value": "silk-dye"}, {"value": "x"}])
+        self.assertFailsWith('"visual_mode" option 2 needs a "label" and a "value"')
+
+    def test_combo_default_must_match_option_json_type(self):
+        self.change("visual_mode", value="1", options=[{"label": "One", "value": 1}])
+        self.assertFailsWith('"visual_mode" default "1" is not one of its options')
+
+    def test_slider_default_above_max_fails(self):
+        self.change("flow_vitality", value=101)
+        self.assertFailsWith('"flow_vitality" needs numeric "min" <= "value" <= "max"')
+
+    def test_slider_default_below_min_fails(self):
+        self.change("flow_vitality", value=-1)
+        self.assertFailsWith('"flow_vitality" needs numeric "min" <= "value" <= "max"')
+
+    def test_slider_with_non_numeric_bound_fails(self):
+        self.change("flow_vitality", max="100")
+        self.assertFailsWith('"flow_vitality" needs numeric "min" <= "value" <= "max"')
+
+    def test_slider_without_bounds_fails(self):
+        self.change("flow_vitality", min=None)
+        self.assertFailsWith('"flow_vitality" needs numeric "min" <= "value" <= "max"')
+
+    def test_slider_default_at_a_bound_passes(self):
+        self.change("flow_vitality", value=100)
+        self.assertPasses()
+
+    def test_bool_default_must_be_true_or_false(self):
+        self.change("show_glow", value="true")
+        self.assertFailsWith('"show_glow" default must be true or false')
+
+    def test_textinput_default_must_be_a_string(self):
+        self.change("initial_seed", value=7)
+        self.assertFailsWith('"initial_seed" default must be a string')
+
+    def test_color_default_must_be_three_numbers_from_0_to_1(self):
+        for value in ("1 0.5", "1 0.5 2", "red", [1, 0.5, 0.25]):
+            with self.subTest(value=value):
+                self.change("tint", value=value)
+                self.assertFailsWith('"tint" default must be three numbers from 0 to 1')
+
+
 class LocalAssetTest(VerifierTestCase):
     def test_missing_script_fails(self):
         (self.pkg / "script.js").unlink()

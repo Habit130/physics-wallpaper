@@ -4,14 +4,17 @@ Initialize records what the generator ran. Maintain this repository-owned file b
 
 ## Commands
 
-The product is static web wallpaper packages under `wallpapers/`, one directory per wallpaper (`wallpapers/fluid-baseline` is the frozen Stage 1 baseline). There is no build step, bundler or package manager. Tools need only macOS system `python3` (3.9 or later, standard library only). Run every command from the repository root.
+The product is static web wallpaper packages under `wallpapers/`, one directory per wallpaper: `wallpapers/fluid-baseline` (`Fluid Baseline`) is the frozen Stage 1 baseline, and `wallpapers/fluid-flow` (`Fluid Flow`) is the Stage 2 wallpaper. There is no build step, bundler or package manager. The verifier needs only macOS system `python3` (3.9 or later, standard library only). The Fluid Flow controller tests need Node.js 18 or later and use only its built-in test runner, with no npm packages (macOS does not ship Node.js; tested with Node.js 24). Run every command from the repository root.
 
 | Check | Command | Passes when |
 | --- | --- | --- |
-| Package contract | `python3 tools/verify_package.py wallpapers/*/` | Exit 0 and one `OK` line per package |
+| Package contract | `python3 tools/verify_package.py wallpapers/*/` | Exit 0 and one `OK` line per package (`wallpapers/fluid-baseline` and `wallpapers/fluid-flow`) |
 | Verifier unit tests | `python3 -m unittest discover -s tools/tests -v` | Exit 0 and `OK` |
+| Fluid Flow controller tests | `node --test tools/tests/fluid-flow-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
 
-The verifier checks each package's `project.json` (valid JSON, `type` is `web`, non-empty `title` and `description`, existing `file` entry HTML and `preview` image); every local file the entry HTML references (`src`, `srcset`, `href`, `imagesrcset`, `<object data>`, `poster`, CSS `url()` and `@import`, following stylesheets to any depth), plus the files its scripts load (external scripts it references and inline `<script>` blocks): a string literal given as the first argument of a call named `load…`, `…Load…`, `…Texture…`, `…Image…` or `…Fetch…`, or assigned to `.src`, resolved against the entry HTML. Attribute values are checked after character-reference decoding, so an encoded `http`, `https`, `ws`, `wss`, `ftp` or `file` URL is still rejected; the `LICENSE`, which must match the upstream MIT text; and the `UPSTREAM.md` provenance record, whose `Repository:` and `Commit:` lines must name the pinned upstream set in the verifier. It also scans every HTML, JS and CSS file for remote URLs (including protocol-relative ones), `file:` URLs, and analytics or promo code. Only a license notice in a block comment at the very start of a JS or CSS file is exempt from that scan. A package built from another upstream commit needs that pin updated in the verifier.
+Name the test file as above: Node.js versions differ in how they expand a directory or glob given to `--test`. The controller tests load `wallpapers/fluid-flow/controller.js`, the Simulation State Controller, and check through its public interface: seed determinism, Random Cycle and the five presets, timed crossfade rotation, Blank Start dormancy and ignition, Blank Start with the mouse Off, Flow Vitality 0, the three mouse modes, and the `applyUserProperties` rules (restart on `initial_seed` or `flow_pattern` only, partial deliveries, slider clamping). They also check that every `project.json` default and combo option matches the controller.
+
+The verifier checks each package's `project.json` (valid JSON, `type` is `web`, non-empty `title` and `description`, existing `file` entry HTML and `preview` image); every local file the entry HTML references (`src`, `srcset`, `href`, `imagesrcset`, `<object data>`, `poster`, CSS `url()` and `@import`, following stylesheets to any depth), plus the files its scripts load (external scripts it references and inline `<script>` blocks): a string literal given as the first argument of a call named `load…`, `…Load…`, `…Texture…`, `…Image…` or `…Fetch…`, or assigned to `.src`, resolved against the entry HTML. Attribute values are checked after character-reference decoding, so an encoded `http`, `https`, `ws`, `wss`, `ftp` or `file` URL is still rejected; the `LICENSE`, which must match the upstream MIT text; and the `UPSTREAM.md` provenance record, whose `Repository:` and `Commit:` lines must name the pinned upstream set in the verifier. When a manifest declares user properties under `general.properties`, it checks that `general` and `properties` are objects of objects, each property's `type` is `combo`, `slider`, `bool`, `textinput` or `color`, and each has a default `value`: a combo needs a non-empty `options` list of `{ label, value }` objects with the default among the option values (JSON types must match); a slider needs numeric `min` <= `value` <= `max`; a bool default must be `true` or `false`, a textinput default a string, and a color default three numbers from 0 to 1 as `"r g b"`. Other keys such as `text`, `order` and `fraction` are not checked. It also scans every HTML, JS and CSS file for remote URLs (including protocol-relative ones), `file:` URLs, and analytics or promo code. Only a license notice in a block comment at the very start of a JS or CSS file is exempt from that scan. A package built from another upstream commit needs that pin updated in the verifier.
 
 ### Supported hosts
 
@@ -23,18 +26,26 @@ The verifier checks each package's `project.json` (valid JSON, `type` is `web`, 
 
 ### Manual browser check
 
-Check in a browser through a local server (see Supported hosts):
+Check in a browser through a local server (see Supported hosts). Fluid Baseline:
 
 1. `python3 -m http.server 8000 --bind 127.0.0.1 -d wallpapers/fluid-baseline`
 2. Open `http://127.0.0.1:8000/` with the developer console open. Pass: full-window fluid with initial splats, the pointer stirs it, no panel or other overlay, no console errors, and no requests outside `127.0.0.1` in the network panel.
 3. Open `http://127.0.0.1:8000/?debug=1`. Pass: the dat.GUI panel shows in the top-right corner, and the console holds exactly one line of the form `[fluid-baseline] <WebGL version> | canvas <W>x<H> px | DPR <n>`, with no errors.
 4. Stop the server.
 
+Fluid Flow (it has no `?debug=1` and no panel):
+
+1. `python3 -m http.server 8001 --bind 127.0.0.1 -d wallpapers/fluid-flow`
+2. Open `http://127.0.0.1:8001/` with the developer console open. Pass: after a dark start of under a second, full-window Rose Dusk Pink Silk Dye fluid that keeps moving calmly on its own for at least a minute without clicks, neither fading to black nor filling the screen with uniform grey or white, with roughly 30% to 50% of the screen showing fluid; moving the pointer stirs it gently and dragging stirs it harder; no overlay or text; no console errors; no requests outside `127.0.0.1` in the network panel.
+3. With no host in a browser the defaults apply. To try other settings, call the host listener from the console, for example `wallpaperPropertyListener.applyUserProperties({ flow_pattern: { value: 'blank-start' } })`. Pass for Blank Start: the screen clears and stays dark until the pointer moves, then the stroke wakes a gradual autonomous flow.
+4. Stop the server.
+
 ### Manual WallpaperMachine check
 
-1. In WallpaperMachine add the repository's `wallpapers` directory under Linked Folders (or import one package directory).
+1. In WallpaperMachine choose `+ Import` (`+ 导入`) and pick one package directory, `wallpapers/fluid-baseline` or `wallpapers/fluid-flow`; repeat for the other. Do not use Linked Folders: on WallpaperMachine 1.18.2, linking the parent `wallpapers` directory reported 0 wallpapers, and linking one package directory imported its files one by one instead of the wallpaper (ticket #5).
 2. Pass: each package appears in the library with its title and preview image; applied, it fills every display on Retina without black screen, clipping, stretching or white borders; it matches the browser look; the pointer stirs the fluid on the desktop.
 3. With the page inspectable, its console shows no errors, in particular no `file://` texture security error for `LDR_LLL1_0.png`.
+4. Fluid Flow only. Pass: the properties panel shows exactly seven controls in this order: Visual Mode (only Silk Dye), Color Palette, Startup / Flow Pattern, Initial Seed, Flow Vitality, Auto-Rotate Interval, Mouse Interaction. Changing Initial Seed or Startup / Flow Pattern restarts the fluid at once, and the same seed replays the same start; every other control changes in place without clearing the fluid. Blank Start stays dark until the first pointer stroke wakes it; Blank Start with Mouse Interaction Off stays dark with no text. Hover + Drag stirs on hover and harder on drag, Drag Only only on drag, Off not at all. Flow Vitality 0 stops the autonomous flow.
 
 ## CI
 
