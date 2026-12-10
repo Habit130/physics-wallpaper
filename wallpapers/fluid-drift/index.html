@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+        <title>Fluid Drift</title>
+        <link rel="icon" href="data:,">
+
+        <!-- First and synchronous: registers window.wallpaperPropertyListener. -->
+        <script src="host-bridge.js"></script>
+        <style>
+            * {
+                user-select: none;
+            }
+
+            html, body {
+                overflow: hidden;
+                background-color: #000;
+                margin: 0;
+            }
+
+            body {
+                position: fixed;
+                width: 100%;
+                height: 100%;
+            }
+
+            canvas {
+                display: block;
+                width: 100%;
+                height: 100%;
+            }
+        </style>
+    </head>
+    <body>
+        <canvas></canvas>
+
+        <script src="controller.js"></script>
+        <script src="palettes.js"></script>
+        <script src="gl.js"></script>
+        <script src="solver.js"></script>
+        <script src="medium.js"></script>
+        <script src="display.js"></script>
+        <script src="main.js"></script>
+    </body>
+</html>
