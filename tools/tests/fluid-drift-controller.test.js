@@ -1,8 +1,9 @@
 'use strict';
 
 // Behaviour of the Fluid Drift Simulation State Controller, through its public
-// interface only: step(dt) -> { clear, layout, field, splats, medium },
-// measure, pointer, setAspect, applyUserProperties and getState.
+// interface only: step(dt) -> { clear, layout, field, splats, medium }, tick,
+// measure, pointer, setAspect, applyUserProperties, applyGeneralProperties,
+// the pause setters, contextRestored and getState; plus the host bridge.
 // Run: node --test tools/tests/fluid-drift-controller.test.js
 //
 // Expected values for the marbling medium come from the parameter table habit
@@ -14,7 +15,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PACKAGE = path.join(__dirname, '..', '..', 'wallpapers', 'fluid-drift');
-const { createController, PROPERTY_OPTIONS, SLIDERS } = require(path.join(PACKAGE, 'controller.js'));
+const { createController, PROPERTY_OPTIONS, SLIDERS, POWER_PROFILES } = require(path.join(PACKAGE, 'controller.js'));
+const { createHostBridge } = require(path.join(PACKAGE, 'host-bridge.js'));
 
 const manifest = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'project.json'), 'utf8'));
 const MANIFEST_PROPERTIES = manifest.general.properties;
@@ -28,16 +30,25 @@ function props (values) {
 
 // ---- manifest parity ----
 
-test('the manifest declares the nine Fluid Drift controls in the accepted order', () => {
+test('the manifest declares the ten Fluid Drift controls in the accepted order, with Power Mode last', () => {
     assert.deepEqual(Object.keys(MANIFEST_PROPERTIES), [
         'color_palette', 'flow_pattern', 'initial_seed', 'flow_vitality', 'auto_rotate',
-        'mouse_mode', 'coverage_density', 'pigment_mix', 'viscosity_contrast',
+        'mouse_mode', 'coverage_density', 'pigment_mix', 'viscosity_contrast', 'power_mode',
     ]);
     assert.deepEqual(Object.values(MANIFEST_PROPERTIES).map(p => p.text), [
         'Color Palette', 'Flow Pattern', 'Initial Seed', 'Flow Vitality', 'Auto-Rotate Interval',
-        'Mouse Interaction', 'Coverage Density', 'Pigment Mix', 'Viscosity Contrast',
+        'Mouse Interaction', 'Coverage Density', 'Pigment Mix', 'Viscosity Contrast', 'Power Mode',
     ]);
-    assert.deepEqual(Object.values(MANIFEST_PROPERTIES).map(p => p.order), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(Object.values(MANIFEST_PROPERTIES).map(p => p.order), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.deepEqual(MANIFEST_PROPERTIES.power_mode, {
+        order: 9, text: 'Power Mode', type: 'combo', value: 'balanced',
+        options: [
+            { label: 'Eco', value: 'eco' },
+            { label: 'Balanced', value: 'balanced' },
+            { label: 'High', value: 'high' },
+        ],
+    });
+    assert.deepEqual(PROPERTY_OPTIONS.power_mode, ['eco', 'balanced', 'high']);
 });
 
 test('the manifest carries the accepted defaults and ranges', () => {
@@ -51,6 +62,7 @@ test('the manifest carries the accepted defaults and ranges', () => {
         coverage_density: 52,
         pigment_mix: 50,
         viscosity_contrast: 60,
+        power_mode: 'balanced',
     });
     const range = name => [MANIFEST_PROPERTIES[name].min, MANIFEST_PROPERTIES[name].max];
     assert.deepEqual(range('flow_vitality'), [0, 100]);
@@ -85,6 +97,573 @@ test('every manifest slider range is the range the controller clamps to', () => 
     }
 });
 
+test('the Power Mode profiles are the Stage 3 resource budgets, with Balanced the default', () => {
+    assert.deepEqual(POWER_PROFILES, {
+        eco: { fpsCap: 30, maxDpr: 1.0, simResolution: 96, pressureIterations: 12, phaseScale: 0.42, phaseMin: 320, phaseMax: 640, preferFloatPhase: false, readSeconds: 0.4 },
+        balanced: { fpsCap: 60, maxDpr: 1.5, simResolution: 128, pressureIterations: 16, phaseScale: 0.50, phaseMin: 400, phaseMax: 768, preferFloatPhase: false, readSeconds: 0.3 },
+        high: { fpsCap: null, maxDpr: null, simResolution: 128, pressureIterations: 20, phaseScale: 0.55, phaseMin: 448, phaseMax: 960, preferFloatPhase: true, readSeconds: 0.2 },
+    });
+    assert.equal(createController().getState().settings.power_mode, 'balanced');
+    assert.deepEqual(createController().getState().profile, POWER_PROFILES.balanced);
+});
+
+test('changing power_mode applies live in place: no restart, no clear, the marbling evolution is untouched', () => {
+    const reference = started({ initial_seed: 'dusk' });
+    run(reference, 10);
+    const expected = run(reference, 10);
+    for (const mode of ['eco', 'high', 'balanced']) {
+        const controller = started({ initial_seed: 'dusk' });
+        run(controller, 10);
+        assert.deepEqual(controller.applyUserProperties(props({ power_mode: mode })), { reset: false }, mode);
+        assert.equal(controller.getState().settings.power_mode, mode);
+        assert.deepEqual(controller.getState().profile, POWER_PROFILES[mode], mode);
+        const frames = run(controller, 10);
+        assert.ok(frames.every(frame => !frame.clear && frame.layout === null), mode);
+        assert.deepEqual(frames, expected, mode);
+    }
+});
+
+test('an unknown power_mode value is ignored and keeps the active profile', () => {
+    const controller = started({ power_mode: 'eco' });
+    for (const bad of ['ultra', '', null, 0, 60, true]) {
+        assert.deepEqual(controller.applyUserProperties(props({ power_mode: bad })), { reset: false }, String(bad));
+        assert.equal(controller.getState().settings.power_mode, 'eco', String(bad));
+    }
+});
+
+// ---- Power Mode, host frame-rate cap and the pacing gate ----
+
+function effectiveOf (controller) {
+    const state = controller.getState();
+    return { hostFps: state.hostFps, effectiveFps: state.effectiveFps };
+}
+
+test('effective FPS is the lower of the Power Mode cap and the host cap, uncapped only in High with no host cap', () => {
+    const cases = [
+        // [power_mode, host fps delivery, hostFps, effectiveFps]
+        ['eco', null, null, 30],
+        ['balanced', null, null, 60],
+        ['high', null, null, null],
+        ['eco', 20, 20, 20],
+        ['eco', 45, 45, 30],
+        ['balanced', 20, 20, 20],
+        ['balanced', 120, 120, 60],
+        ['high', 20, 20, 20],
+        ['high', 120, 120, 120],
+    ];
+    for (const [mode, host, hostFps, effectiveFps] of cases) {
+        const controller = started({ power_mode: mode });
+        if (host !== null) controller.applyGeneralProperties({ fps: host });
+        assert.deepEqual(effectiveOf(controller), { hostFps, effectiveFps }, `${mode} host ${host}`);
+        // The profile itself is unchanged by a host cap.
+        assert.deepEqual(controller.getState().profile, POWER_PROFILES[mode], mode);
+    }
+});
+
+test('applyGeneralProperties takes a bare, wrapped or numeric-string fps and returns the resolved caps', () => {
+    const controller = createController();
+    assert.deepEqual(controller.applyGeneralProperties({ fps: 20 }), { hostFps: 20, effectiveFps: 20 });
+    assert.deepEqual(controller.applyGeneralProperties({ fps: { value: 25 } }), { hostFps: 25, effectiveFps: 25 });
+    assert.deepEqual(controller.applyGeneralProperties({ fps: '40' }), { hostFps: 40, effectiveFps: 40 });
+    // A later general delivery without an fps change (e.g. a language change) keeps the cap.
+    assert.deepEqual(controller.applyGeneralProperties({ language: 'en-us' }), { hostFps: 40, effectiveFps: 40 });
+});
+
+test('an invalid or missing host fps is ignored and keeps the previous cap', () => {
+    const controller = createController();
+    controller.applyGeneralProperties({ fps: 20 });
+    const ignored = [
+        {}, { language: 'zh-cn' }, { fps: -5 }, { fps: 'abc' }, { fps: NaN }, { fps: Infinity },
+        { fps: true }, { fps: {} }, { fps: [] }, null, undefined, 20, '20',
+    ];
+    for (const delivery of ignored) {
+        controller.applyGeneralProperties(delivery);
+        assert.deepEqual(effectiveOf(controller), { hostFps: 20, effectiveFps: 20 }, JSON.stringify(delivery));
+    }
+});
+
+test('a disabled host fps (0, false or null) clears the host cap back to the Power Mode cap', () => {
+    for (const disabled of [0, false, null, { value: 0 }]) {
+        const controller = createController();
+        controller.applyGeneralProperties({ fps: 20 });
+        assert.deepEqual(controller.applyGeneralProperties({ fps: disabled }),
+            { hostFps: null, effectiveFps: 60 }, JSON.stringify(disabled));
+    }
+    const eco = started({ power_mode: 'eco' });
+    eco.applyGeneralProperties({ fps: 20 });
+    assert.deepEqual(eco.applyGeneralProperties({ fps: 0 }), { hostFps: null, effectiveFps: 30 });
+});
+
+// Feeds `timestamps` (ms) through tick() and collects the frames it steps.
+function tickStream (controller, timestamps) {
+    const stepped = [];
+    for (const now of timestamps) {
+        const frame = controller.tick(now);
+        if (frame) stepped.push(Object.assign({ now }, frame));
+    }
+    return stepped;
+}
+
+const streamAt = (hz, seconds) => Array.from({ length: Math.round(hz * seconds) + 1 }, (_, i) => i * 1000 / hz);
+
+// Deterministic vsync jitter within the ±1.5 ms WebKit/Chrome band.
+const JITTER = [1.2, -1.1, 0.6, -1.4, 0.9, -0.7, 1.4, -1.2, 0.3, -0.4];
+const jittered = (hz, seconds) =>
+    streamAt(hz, seconds).map((now, i) => now + (i === 0 ? 0 : JITTER[i % JITTER.length]));
+
+test('tick steps every frame at an exact 60 Hz vsync in Balanced, the first frame with dt 0', () => {
+    const timestamps = streamAt(60, 2);
+    const stepped = tickStream(createController(), timestamps);
+    assert.equal(stepped.length, timestamps.length);
+    assert.equal(stepped[0].dt, 0);
+    assert.equal(stepped[0].clear, true, 'the first tick carries the start clear');
+    assert.ok(stepped[0].layout, 'and the seeded layout');
+    assert.ok(stepped.slice(1).every(frame => Math.abs(frame.dt - 1 / 60) < 1e-9), 'dt is one frame');
+    assert.deepEqual(Object.keys(stepped[0]).sort(), ['clear', 'dt', 'field', 'layout', 'medium', 'now', 'splats']);
+});
+
+test('tick never drops alternate frames under jittered 60 Hz vsync in Balanced', () => {
+    const timestamps = jittered(60, 3);
+    const stepped = tickStream(createController(), timestamps);
+    // A naive elapsed >= interval gate collapses this stream to about 30 FPS.
+    assert.equal(stepped.length, timestamps.length);
+    assert.ok(stepped.slice(1).every(frame => frame.dt > 0.012 && frame.dt < 0.02), 'dt tracks the jittered cadence');
+});
+
+test('tick caps a jittered 120 Hz stream at about 60 FPS in Balanced, with no 30 FPS collapse', () => {
+    const stepped = tickStream(createController(), jittered(120, 2));
+    assert.ok(stepped.length >= 115 && stepped.length <= 125, `steps ${stepped.length} in 2 s`);
+    for (let i = 1; i < stepped.length; i++)
+        assert.ok(stepped[i].now - stepped[i - 1].now >= 14, 'stepped frames stay a frame apart');
+});
+
+test('tick runs Eco at about 30 FPS on both 60 Hz and jittered 120 Hz streams, with no pointer ever moving', () => {
+    for (const timestamps of [streamAt(60, 3), jittered(120, 3)]) {
+        const stepped = tickStream(started({ power_mode: 'eco' }), timestamps);
+        assert.ok(stepped.length >= 86 && stepped.length <= 96, `steps ${stepped.length} in 3 s`);
+    }
+});
+
+test('tick is uncapped in High: every jittered 120 Hz frame steps', () => {
+    const timestamps = jittered(120, 2);
+    const stepped = tickStream(started({ power_mode: 'high' }), timestamps);
+    assert.equal(stepped.length, timestamps.length);
+    assert.ok(Math.abs(stepped[1].dt - 1 / 120) < 0.002, 'dt is one 120 Hz frame');
+});
+
+test('a host cap of 120 FPS in High tolerates jittered 120 Hz vsync without skipping frames', () => {
+    const controller = started({ power_mode: 'high' });
+    controller.applyGeneralProperties({ fps: 120 });
+    const timestamps = jittered(120, 3);
+    assert.equal(tickStream(controller, timestamps).length, timestamps.length);
+});
+
+test('a host cap of 20 FPS throttles Balanced to about 20 FPS and dt never exceeds 1/30 s', () => {
+    const controller = createController();
+    controller.applyGeneralProperties({ fps: 20 });
+    const stepped = tickStream(controller, jittered(60, 5));
+    assert.ok(stepped.length >= 96 && stepped.length <= 106, `steps ${stepped.length} in 5 s`);
+    assert.ok(stepped.slice(1).every(frame => Math.abs(frame.dt - 1 / 30) < 1e-9), 'dt clamped at the 1/30 s bound');
+});
+
+test('changing Power Mode or the host cap re-times the gate from the last stepped frame', () => {
+    const controller = createController();
+    assert.equal(tickStream(controller, streamAt(60, 1)).length, 61);
+    controller.applyUserProperties(props({ power_mode: 'eco' }));
+    const eco = [];
+    for (let i = 61; i <= 180; i++) {
+        const frame = controller.tick(i * 1000 / 60);
+        if (frame) eco.push(frame);
+    }
+    assert.ok(eco.length >= 55 && eco.length <= 65, `Eco steps ${eco.length} in 2 s`);
+    controller.applyUserProperties(props({ power_mode: 'high' }));
+    controller.applyGeneralProperties({ fps: 10 });
+    const hostCapped = [];
+    for (let i = 181; i <= 300; i++) {
+        const frame = controller.tick(i * 1000 / 60);
+        if (frame) hostCapped.push(frame);
+    }
+    assert.ok(hostCapped.length >= 17 && hostCapped.length <= 23, `host-capped steps ${hostCapped.length} in 2 s`);
+});
+
+test('tick ignores a non-finite timestamp and a backwards clock re-anchors with dt 0', () => {
+    const controller = createController();
+    assert.equal(controller.tick(NaN), null);
+    assert.equal(controller.tick('soon'), null);
+    assert.equal(controller.tick(0).dt, 0);
+    assert.ok(controller.tick(1000 / 60));
+    const reanchored = controller.tick(0);
+    assert.ok(reanchored && reanchored.dt === 0, 'a backwards clock steps once with no time jump');
+    assert.ok(Math.abs(controller.tick(1000 / 60).dt - 1 / 60) < 1e-9, 'then the cadence resumes');
+});
+
+// ---- combined pause: host pause, document hidden, context lost ----
+
+function pauseState (controller) {
+    const state = controller.getState();
+    return {
+        paused: state.paused, hostPaused: state.hostPaused,
+        documentHidden: state.documentHidden, contextLost: state.contextLost,
+    };
+}
+
+test('the effective pause is hostPaused OR documentHidden OR contextLost, under every combination', () => {
+    const controller = createController();
+    assert.deepEqual(pauseState(controller),
+        { paused: false, hostPaused: false, documentHidden: false, contextLost: false });
+    assert.equal(controller.setPaused(true), true);
+    assert.equal(controller.tick(10000), null);
+    assert.equal(controller.setDocumentHidden(true), true);
+    assert.equal(controller.setPaused(false), true, 'hidden alone still pauses');
+    assert.equal(controller.tick(20000), null);
+    assert.equal(controller.setContextLost(true), true);
+    assert.equal(controller.setDocumentHidden(false), true, 'context loss alone still pauses');
+    assert.equal(controller.tick(30000), null);
+    assert.equal(controller.setContextLost(false), false, 'resume once every source clears');
+    const resumed = controller.tick(40000);
+    assert.ok(resumed && resumed.dt === 0, 'the first resumed frame steps with dt 0, no time jump');
+
+    for (const setter of ['setPaused', 'setDocumentHidden', 'setContextLost']) {
+        const single = createController();
+        assert.equal(single[setter](true), true, setter);
+        assert.equal(single.tick(1000), null, setter);
+        assert.equal(single[setter](false), false, setter);
+        assert.ok(single.tick(2000), setter + ' resumes');
+    }
+});
+
+test('stepping while paused advances no clock at all: the evolution resumes exactly where it froze', () => {
+    const reference = started({ initial_seed: 'dusk' });
+    const expected = run(reference, 10);
+
+    const controller = started({ initial_seed: 'dusk' });
+    const before = run(controller, 5);
+    assert.deepEqual(before, expected.slice(0, before.length));
+    controller.setPaused(true);
+    const attempts = run(controller, 10);
+    assert.ok(attempts.every(frame => frame.clear === false && frame.layout === null &&
+        frame.splats.length === 0 && frame.field.primitives.length === 0), 'paused steps are empty no-ops');
+    assert.deepEqual(Object.keys(attempts[0]).sort(), ['clear', 'field', 'layout', 'medium', 'splats']);
+    for (let now = 60000; now < 120000; now += 1000 / 60)
+        assert.equal(controller.tick(now), null, 'paused ticks never step');
+    controller.setDocumentHidden(true);
+    controller.setPaused(false);
+    assert.ok(run(controller, 1).every(frame => frame.field.primitives.length === 0),
+        'still frozen while hidden');
+    controller.setDocumentHidden(false);
+    assert.deepEqual(run(controller, 5), expected.slice(before.length));
+});
+
+test('the Auto-Rotate and starvation clocks freeze while paused and do not jump on resume', () => {
+    const controller = started({ initial_seed: 'dusk', auto_rotate: '10m' });
+    const first = controller.getState().pattern;
+    run(controller, 590, 0.1);
+    controller.setPaused(true);
+    for (let i = 0; i < 1200; i++) controller.step(0.1);   // 120 s of would-be rotation time
+    controller.setPaused(false);
+    run(controller, 5, 0.1);
+    assert.equal(controller.getState().pattern, first);
+    assert.equal(controller.getState().nextPattern, null, '595 simulated seconds: no rotation yet');
+    run(controller, 15, 0.1);
+    assert.ok(controller.getState().nextPattern, 'rotation starts on simulated time, just after 600 s');
+
+    // Pigment B starved for 1.4 s (needs 1.5 s), then a long pause: the drop
+    // must still wait for unpaused starvation time, not fire on resume.
+    const starved = started({ initial_seed: 'dusk' });
+    measured(starved, [0.26, 0.01], 1.4);
+    starved.setDocumentHidden(true);
+    measured(starved, [0.26, 0.01], 10);
+    assert.equal(starved.tick(999999), null);
+    starved.setDocumentHidden(false);
+    const resumed = measured(starved, [0.26, 0.01], 0.3);
+    const firstDrop = resumed.findIndex(frame => frame.medium.drops.length > 0);
+    assert.ok(firstDrop >= 0 && (firstDrop + 1) / 60 >= 0.05 && (firstDrop + 1) / 60 <= 0.25,
+        `drop after ${(firstDrop + 1) / 60} s of resumed starvation, not at once`);
+});
+
+test('a coverage flip during pause does not reset the starvation clock: a paused step advances nothing', () => {
+    const controller = started({ initial_seed: 'dusk' });
+    measured(controller, [0.26, 0.01], 1.4);   // pigment B starved for 1.4 s, no drop yet
+    controller.setPaused(true);
+    controller.measure([0.26, 0.26]);          // readings flip while paused
+    const pausedFrame = controller.step(1 / 60);
+    assert.equal(pausedFrame.field.primitives.length, 0);
+    assert.deepEqual(pausedFrame.medium.drops, [], 'no drop fires during the pause');
+    controller.measure([0.26, 0.01]);
+    controller.setPaused(false);
+    const resumed = measured(controller, [0.26, 0.01], 0.3);
+    const firstDrop = resumed.findIndex(frame => frame.medium.drops.length > 0);
+    assert.ok(firstDrop >= 0 && (firstDrop + 1) / 60 >= 0.05 && (firstDrop + 1) / 60 <= 0.2,
+        `drop after ${(firstDrop + 1) / 60} s of resumed starvation (1.4 s banked), not restarted`);
+});
+
+test('pausing clears queued pointer splats and a stroke made while paused is ignored', () => {
+    const controller = started({ initial_seed: 'dusk' });
+    run(controller, 1);
+    controller.pointer({ x: 0.4, y: 0.5, down: true });
+    controller.pointer({ x: 0.42, y: 0.5, down: true });   // queued, not yet stepped
+    controller.setPaused(true);
+    controller.setPaused(false);
+    assert.equal(controller.step(1 / 60).splats.length, 0, 'the queued stroke is gone');
+    assert.equal(stroke(controller, true).length, 1, 'a fresh stroke after resume stirs');
+
+    controller.setDocumentHidden(true);
+    assert.equal(stroke(controller, true).length, 0, 'a stroke while hidden never queues');
+    controller.setDocumentHidden(false);
+    assert.equal(controller.step(1 / 60).splats.length, 0, 'no splat leaks out of the pause');
+    assert.equal(stroke(controller, true).length, 1, 'stirring works again after resume');
+});
+
+test('visible Flow Vitality 0 is not pause: it ticks at cadence and the pointer still stirs', () => {
+    const controller = started({ flow_vitality: 0, initial_seed: 'dusk' });
+    assert.deepEqual(pauseState(controller),
+        { paused: false, hostPaused: false, documentHidden: false, contextLost: false });
+    assert.equal(controller.getState().effectiveFps, 60);
+    const stepped = tickStream(controller, streamAt(60, 2));
+    assert.equal(stepped.length, 121, 'vitality 0 still steps every frame');
+    assert.ok(stepped.every(frame => frame.field.primitives.length === 0));
+    controller.pointer({ x: 0.4, y: 0.5, down: true });
+    controller.pointer({ x: 0.42, y: 0.5, down: true });
+    const stirred = controller.tick(2000 + 1000 / 60);
+    assert.ok(stirred && stirred.splats.length > 0, 'pointer stirring works at vitality 0');
+    controller.setPaused(true);
+    assert.equal(controller.tick(5000), null, 'a real pause still halts vitality 0');
+    controller.setPaused(false);
+    assert.equal(controller.tick(6000).dt, 0, 'and resumes with a reset clock');
+});
+
+test('a paused step does not consume the pending restart clear', () => {
+    const controller = createController();
+    controller.setPaused(true);
+    const pausedFrame = controller.step(1 / 60);
+    assert.equal(pausedFrame.clear, false);
+    assert.equal(pausedFrame.layout, null);
+    controller.setPaused(false);
+    assert.equal(controller.step(1 / 60).clear, true);
+    assert.equal(controller.step(1 / 60).clear, false);
+});
+
+// ---- WebGL context loss and silent recovery (the controller half) ----
+
+test('context loss halts stepping; restoration re-lays once from the seeded layout and continues the same evolution', () => {
+    const settings = { initial_seed: 'dusk', color_palette: 'aurora', flow_pattern: 'tidal-shear-drift', power_mode: 'eco' };
+    const reference = started(settings);
+    const expected = run(reference, 10);
+
+    const controller = started(settings);
+    run(controller, 5);
+    controller.pointer({ x: 0.4, y: 0.5, down: true });
+    controller.pointer({ x: 0.42, y: 0.5, down: true });   // queued before the loss
+    assert.equal(controller.setContextLost(true), true);
+    assert.equal(controller.tick(60000), null);
+    assert.ok(run(controller, 5).every(frame => frame.field.primitives.length === 0 && !frame.clear && frame.layout === null));
+
+    assert.equal(controller.contextRestored(), true);
+    assert.equal(controller.getState().contextLost, false);
+    assert.deepEqual(controller.getState().settings, Object.assign({}, MANIFEST_DEFAULTS, settings));
+    assert.equal(controller.getState().seed, reference.getState().seed);
+    assert.equal(controller.getState().pattern, reference.getState().pattern);
+
+    const restored = controller.step(1 / 60);
+    assert.equal(restored.clear, true, 'the rebuilt medium is re-laid once on recovery');
+    assert.deepEqual(restored.layout, expected[0].layout, 'from the current seeded layout, not a fresh draw');
+    assert.deepEqual(restored.field, expected[300].field, 'the evolution continues, it does not restart');
+    assert.deepEqual(restored.medium, expected[300].medium, 'medium targets and growth carry on');
+    assert.equal(restored.splats.length, 0, 'no stale pointer splat survives the loss');
+    assert.equal(controller.step(1 / 60).clear, false);
+    assert.equal(controller.step(1 / 60).layout, null);
+});
+
+test('restoration preserves the growth controller and an in-flight re-seed drop', () => {
+    const settings = { initial_seed: 'dusk' };
+    const reference = started(settings);
+    measured(reference, [0.26, 0.01], 2);
+    const expectedNext = measured(reference, [0.26, 0.01], 1 / 60)[0];
+
+    const controller = started(settings);
+    const frames = measured(controller, [0.26, 0.01], 2);
+    const initialLayout = frames[0].layout;
+    const dropBefore = frames[frames.length - 1].medium.drops[0];
+    assert.equal(dropBefore.pigment, 1, 'a re-seed drop is pouring when the context is lost');
+    controller.setContextLost(true);
+    run(controller, 2);
+    assert.equal(controller.contextRestored(), true);
+    controller.measure([0.26, 0.01]);
+    const restored = controller.step(1 / 60);
+    assert.equal(restored.clear, true);
+    assert.deepEqual(restored.layout, initialLayout);
+    assert.deepEqual(restored.medium, expectedNext.medium, 'integral, starvation clock and drop age carry on');
+    assert.deepEqual(
+        restored.medium.drops.map(drop => [drop.pigment, drop.x, drop.y, drop.radius]),
+        [[dropBefore.pigment, dropBefore.x, dropBefore.y, dropBefore.radius]]);
+});
+
+test('the first tick after restoration steps with dt 0 and clears with the layout, then the cadence resumes', () => {
+    const controller = createController();
+    const firstRun = tickStream(controller, streamAt(60, 1));
+    controller.setContextLost(true);
+    assert.equal(controller.tick(60000), null);
+    assert.equal(controller.contextRestored(), true);
+    const first = controller.tick(120000);
+    assert.ok(first && first.dt === 0 && first.clear === true);
+    assert.deepEqual(first.layout, firstRun[0].layout);
+    const second = controller.tick(120000 + 1000 / 60);
+    assert.ok(second && Math.abs(second.dt - 1 / 60) < 1e-9 && second.clear === false && second.layout === null);
+});
+
+test('restoring while another pause source is active stays paused and keeps the recovery clear pending', () => {
+    const controller = createController();
+    run(controller, 1);
+    controller.setPaused(true);
+    controller.setContextLost(true);
+    assert.equal(controller.contextRestored(), true);
+    assert.deepEqual(pauseState(controller),
+        { paused: true, hostPaused: true, documentHidden: false, contextLost: false });
+    assert.equal(controller.tick(60000), null);
+    const pausedFrame = controller.step(1 / 60);
+    assert.equal(pausedFrame.clear, false, 'the re-lay is not consumed while paused');
+    assert.equal(pausedFrame.layout, null);
+    controller.setPaused(false);
+    const first = controller.tick(120000);
+    assert.ok(first && first.dt === 0 && first.clear === true && first.layout, 'recovery re-lays on the first resumed frame');
+});
+
+test('changing the pattern after restoration, before the resumed step, crossfades and preserves the medium state', () => {
+    const settings = { initial_seed: 'dusk' };
+    const reference = started(settings);
+    measured(reference, [0.26, 0.01], 2);
+    const runningPattern = reference.getState().pattern;
+    const chosen = PATTERNS.find(pattern => pattern !== runningPattern);
+    reference.applyUserProperties(props({ flow_pattern: chosen }));
+    reference.measure([0.26, 0.01]);
+    const expected = reference.step(1 / 60);
+
+    const controller = started(settings);
+    const frames = measured(controller, [0.26, 0.01], 2);
+    const dropBefore = frames[frames.length - 1].medium.drops[0];
+    assert.equal(dropBefore.pigment, 1, 'a re-seed drop is pouring');
+    controller.setPaused(true);
+    controller.setContextLost(true);
+    assert.equal(controller.contextRestored(), true);
+    // The pattern edit lands while still paused, before any resumed step
+    // consumes the recovery clear: it must crossfade like any other edit,
+    // not restart the evolution from the seeded beginning.
+    assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: chosen })), { reset: false });
+    assert.deepEqual([controller.getState().pattern, controller.getState().nextPattern],
+        [runningPattern, chosen], 'crossfading, not an instant start on the new pattern');
+    const pausedFrame = controller.step(1 / 60);
+    assert.equal(pausedFrame.clear, false, 'the recovery clear is still pending');
+    assert.deepEqual(pausedFrame.medium.drops.map(drop => [drop.pigment, drop.x, drop.y]),
+        [[dropBefore.pigment, dropBefore.x, dropBefore.y]], 'the drop carries on through the pause');
+    controller.setPaused(false);
+    controller.measure([0.26, 0.01]);
+    const restored = controller.step(1 / 60);
+    assert.equal(restored.clear, true);
+    assert.deepEqual(restored.layout, frames[0].layout, 're-laid from the seeded layout');
+    assert.deepEqual(restored.field, expected.field, 'the crossfade continues the evolution');
+    assert.deepEqual(restored.medium, expected.medium, 'growth, starvation clock and drop carry on');
+});
+
+test('contextRestored without a loss is a no-op: no spurious clear and no gate reset', () => {
+    const controller = createController();
+    assert.ok(controller.tick(0));
+    assert.ok(controller.tick(1000 / 60));
+    assert.equal(controller.contextRestored(), false);
+    const next = controller.tick(2000 / 60);
+    assert.ok(next && Math.abs(next.dt - 1 / 60) < 1e-9 && next.clear === false);
+
+    const twice = createController();
+    run(twice, 1);
+    twice.setContextLost(true);
+    assert.equal(twice.contextRestored(), true);
+    assert.equal(twice.contextRestored(), false);
+    assert.equal(twice.step(1 / 60).clear, true);
+    assert.equal(twice.step(1 / 60).clear, false);
+});
+
+// ---- host bridge: pre-connect buffering in arrival order ----
+
+test('deliveries before connect are buffered and replayed in arrival order across all three event types', () => {
+    const bridge = createHostBridge();
+    const seen = [];
+    bridge.listener.applyUserProperties({ color_palette: { value: 'aurora' } });
+    bridge.listener.applyGeneralProperties({ fps: 20 });
+    bridge.listener.setPaused(true);
+    bridge.listener.applyUserProperties({ power_mode: { value: 'eco' } });
+    bridge.listener.applyGeneralProperties({ fps: 30 });
+    bridge.listener.setPaused(false);
+    assert.deepEqual(seen, [], 'nothing is delivered before connect');
+    bridge.connect({
+        applyUserProperties: properties => seen.push(['user', properties]),
+        applyGeneralProperties: properties => seen.push(['general', properties]),
+        setPaused: paused => seen.push(['paused', paused]),
+    });
+    assert.deepEqual(seen, [
+        ['user', { color_palette: { value: 'aurora' } }],
+        ['general', { fps: 20 }],
+        ['paused', true],
+        ['user', { power_mode: { value: 'eco' } }],
+        ['general', { fps: 30 }],
+        ['paused', false],
+    ]);
+});
+
+test('after connect, deliveries go straight to their handlers in order; a missing handler drops its events', () => {
+    const bridge = createHostBridge();
+    const seen = [];
+    bridge.connect({ applyUserProperties: properties => seen.push(properties) });
+    bridge.listener.applyGeneralProperties({ fps: 20 });   // no handler: dropped, no throw
+    bridge.listener.setPaused(true);                       // no handler: dropped, no throw
+    bridge.listener.applyUserProperties({ power_mode: { value: 'high' } });
+    assert.deepEqual(seen, [{ power_mode: { value: 'high' } }]);
+});
+
+test('delivered is false until the first user-properties delivery, whenever it arrives', () => {
+    const bridge = createHostBridge();
+    assert.equal(bridge.delivered, false);
+    bridge.listener.applyGeneralProperties({ fps: 20 });
+    bridge.listener.setPaused(true);
+    assert.equal(bridge.delivered, false);
+    bridge.listener.applyUserProperties({});
+    assert.equal(bridge.delivered, true, 'a buffered delivery already counts');
+});
+
+test('each bridge buffers independently', () => {
+    const a = createHostBridge();
+    const b = createHostBridge();
+    a.listener.setPaused(true);
+    const seenA = [];
+    const seenB = [];
+    a.connect({ setPaused: paused => seenA.push(paused) });
+    b.connect({ setPaused: paused => seenB.push(paused) });
+    assert.deepEqual(seenA, [true]);
+    assert.deepEqual(seenB, []);
+});
+
+test('wired to a controller, buffered general/pause/user deliveries apply in order on connect', () => {
+    const controller = createController();
+    const bridge = createHostBridge();
+    bridge.listener.setPaused(true);
+    bridge.listener.applyUserProperties({ power_mode: { value: 'eco' } });
+    bridge.listener.applyGeneralProperties({ fps: 20 });
+    // Before connect the controller is untouched.
+    assert.equal(controller.getState().settings.power_mode, 'balanced');
+    assert.equal(controller.getState().paused, false);
+    bridge.connect({
+        applyUserProperties: properties => controller.applyUserProperties(properties),
+        applyGeneralProperties: properties => controller.applyGeneralProperties(properties),
+        setPaused: paused => controller.setPaused(paused),
+    });
+    const state = controller.getState();
+    assert.equal(state.settings.power_mode, 'eco');
+    assert.equal(state.hostFps, 20);
+    assert.equal(state.effectiveFps, 20);
+    assert.equal(state.paused, true);
+    bridge.listener.setPaused(false);
+    assert.equal(controller.getState().paused, false);
+    assert.ok(controller.tick(0), 'resumed and stepping');
+});
+
 // ---- applyUserProperties ----
 
 test('the first full delivery of the defaults does not restart', () => {
@@ -111,7 +690,7 @@ test('every other setting changes in place and never clears the medium', () => {
     const changes = [
         ['color_palette', 'moonlit'], ['flow_pattern', 'tidal-shear-drift'], ['flow_pattern', 'random-cycle'],
         ['flow_vitality', 80], ['auto_rotate', '30m'], ['mouse_mode', 'off'],
-        ['coverage_density', 70], ['pigment_mix', 25], ['viscosity_contrast', 0],
+        ['coverage_density', 70], ['pigment_mix', 25], ['viscosity_contrast', 0], ['power_mode', 'eco'],
     ];
     const controller = createController();
     controller.step(1 / 60);
