@@ -104,7 +104,11 @@ prototype (Candidate B, Immiscible Dual-Phase Liquid Marbling).
   (Auto-Rotate, growth integral, starvation and drops included), polls no
   readback and runs no GPU pass; resuming resets the frame clock.
   Visible-pointer inactivity never downclocks, and Flow Vitality 0 stays
-  interactive.
+  interactive. The initial `document.hidden` snapshot is not seeded, and
+  once the host has delivered properties its `setPaused` is the pause
+  authority: a desktop wallpaper WebView reports hidden for as long as it
+  is displayed on the desktop, and seeding or obeying that report would
+  leave the applied wallpaper permanently black.
 - **Live GPU quality** (`gl.js`, `solver.js`, `medium.js`): the context is
   requested with the `low-power` power preference, the canvas resize honours
   the profile DPR cap, and the solver and medium accept quality budgets at
