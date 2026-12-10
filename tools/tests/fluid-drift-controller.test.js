@@ -502,6 +502,26 @@ test('choosing another pattern crossfades to it over 20 s in small steps, never 
     assert.ok(run(controller, 60, 0.1).every(frame => lobes(frame.field).length === 0));
 });
 
+test('a saved pattern delivered before the first step starts on it, with no crossfade', () => {
+    for (const seed of ['dusk', '']) {
+        for (const pattern of PATTERNS) {
+            const values = [0.37];
+            const controller = createController({ entropy: () => values[0] });
+            if (seed) controller.applyUserProperties(props({ initial_seed: seed }));
+            assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: pattern })), { reset: false });
+            assert.deepEqual([controller.getState().pattern, controller.getState().nextPattern], [pattern, null]);
+            const first = controller.step(1 / 60);
+            assert.equal(first.clear, true);
+        }
+    }
+    // The same seed and saved pattern replay the same start however they arrive.
+    const together = started({ initial_seed: 'dusk', flow_pattern: 'breeze-sweeps' });
+    const apart = createController();
+    apart.applyUserProperties(props({ initial_seed: 'dusk' }));
+    apart.applyUserProperties(props({ flow_pattern: 'breeze-sweeps' }));
+    assert.deepEqual(run(apart, 30, 0.05), run(together, 30, 0.05));
+});
+
 test('changing pattern again mid-fade blends on from where it is, with no jump', () => {
     const controller = started({ flow_pattern: 'multi-cell-breathing', initial_seed: 'dusk' });
     run(controller, 10, 0.1);
@@ -824,6 +844,11 @@ test('restarting forgets the integral, the starvation clock and any drop', () =>
     assert.deepEqual(frame.medium.drops, []);
     controller.measure([0.26, 0.26]);
     assert.deepEqual(controller.step(1 / 60).medium.growth, [0, 0]);
+    // A starvation clock carried over would re-seed within the first 1.5 s.
+    controller.applyUserProperties(props({ initial_seed: 'dusk' }));
+    measured(controller, [0.26, 0.01], 1.4);
+    controller.applyUserProperties(props({ initial_seed: 'dawn' }));
+    assert.equal(dropsOf(measured(controller, [0.26, 0.01], 1.4)).length, 0);
 });
 
 test('bad measurements are ignored', () => {

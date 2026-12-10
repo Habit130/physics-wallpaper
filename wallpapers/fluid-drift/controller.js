@@ -18,7 +18,8 @@
  *       Takes Wallpaper Engine's payload ({ name: { value } }, full or partial).
  *       Only a changed initial_seed restarts (re-lays the pigments, resets the
  *       field clock and the growth controller). flow_pattern crossfades over
- *       20 s; every other setting applies in place. Bad values are clamped to
+ *       20 s, except before the first step, when the seed's evolution simply
+ *       starts on it; every other setting applies in place. Bad values are clamped to
  *       the manifest ranges (SLIDERS) or ignored.
  *   setAspect(aspect)
  *       The simulation's width / height; never restarts. Default 1.6.
@@ -363,6 +364,11 @@
 
         function restart () {
             seed = settings.initial_seed || String(Math.floor(entropy() * 4294967296));
+            begin();
+        }
+
+        // Starts the evolution of the current seed from its beginning.
+        function begin () {
             const hash = hashSeed(seed);
             rng = seededRandom(hash);
             const layoutRng = seededRandom(hash ^ 0x85EBCA6B);
@@ -594,7 +600,11 @@
                 if (RESTARTING.indexOf(name) >= 0) reset = true;
                 if (name === 'auto_rotate') sinceRotation = 0;
                 if (name === 'flow_pattern' && !reset) {
-                    if (value === 'random-cycle') sinceRotation = 0;
+                    // Before the first step nothing has moved yet (the host's
+                    // saved settings arrive just after load): start on the
+                    // saved pattern rather than fade to it.
+                    if (clearNext) begin();
+                    else if (value === 'random-cycle') sinceRotation = 0;
                     else if (value !== current().pattern) fadeTo(value);
                 }
             }
