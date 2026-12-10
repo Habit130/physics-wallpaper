@@ -1,0 +1,105 @@
+{
+  "title": "Fluid Drift",
+  "type": "web",
+  "file": "index.html",
+  "description": "Persistent two-tone liquid marbling on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Two immiscible pigments that never fade or blend to grey are stretched into ribbons by slow cyclic currents: twin-vortex reversal, tidal shear, breeze sweeps and multi-cell breathing, with optional timed rotation. Five two-tone palettes with Rose & Lavender Dusk by default; an optional seed replays an evolution. Runs fully offline.",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "color_palette": {
+        "order": 0,
+        "text": "Color Palette",
+        "type": "combo",
+        "value": "rose-lavender",
+        "options": [
+          { "label": "Rose & Lavender Dusk", "value": "rose-lavender" },
+          { "label": "Rose & Champagne", "value": "rose-champagne" },
+          { "label": "Aurora Teal & Violet", "value": "aurora" },
+          { "label": "Ember Amber & Crimson", "value": "ember" },
+          { "label": "Moonlit Silver & Ice", "value": "moonlit" }
+        ]
+      },
+      "flow_pattern": {
+        "order": 1,
+        "text": "Flow Pattern",
+        "type": "combo",
+        "value": "random-cycle",
+        "options": [
+          { "label": "Random Cycle", "value": "random-cycle" },
+          { "label": "Twin-Vortex Reversal", "value": "twin-vortex-reversal" },
+          { "label": "Tidal Shear Drift", "value": "tidal-shear-drift" },
+          { "label": "Breeze Sweeps", "value": "breeze-sweeps" },
+          { "label": "Multi-Cell Breathing", "value": "multi-cell-breathing" }
+        ]
+      },
+      "initial_seed": {
+        "order": 2,
+        "text": "Initial Seed",
+        "type": "textinput",
+        "value": ""
+      },
+      "flow_vitality": {
+        "order": 3,
+        "text": "Flow Vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 45
+      },
+      "auto_rotate": {
+        "order": 4,
+        "text": "Auto-Rotate Interval",
+        "type": "combo",
+        "value": "10m",
+        "options": [
+          { "label": "Off", "value": "off" },
+          { "label": "10 min", "value": "10m" },
+          { "label": "30 min", "value": "30m" }
+        ]
+      },
+      "mouse_mode": {
+        "order": 5,
+        "text": "Mouse Interaction",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          { "label": "Hover + Drag", "value": "hover-drag" },
+          { "label": "Drag Only", "value": "drag-only" },
+          { "label": "Off", "value": "off" }
+        ]
+      },
+      "coverage_density": {
+        "order": 6,
+        "text": "Coverage Density",
+        "type": "slider",
+        "min": 20,
+        "max": 85,
+        "step": 1,
+        "fraction": false,
+        "value": 52
+      },
+      "pigment_mix": {
+        "order": 7,
+        "text": "Pigment Mix",
+        "type": "slider",
+        "min": 20,
+        "max": 80,
+        "step": 1,
+        "fraction": false,
+        "value": 50
+      },
+      "viscosity_contrast": {
+        "order": 8,
+        "text": "Viscosity Contrast",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 60
+      }
+    }
+  }
+}
