@@ -281,21 +281,23 @@
         function resize () {
             const [w, h] = gridSize();
             const format = phaseFormat();
+            const short = Math.min(w, h);
+            const tw = Math.max(1, Math.round(READ.short * w / short));
+            const th = Math.max(1, Math.round(READ.short * h / short));
+            // A readback in flight describes the old grid/target: cancel it
+            // before anything is reallocated or disposed.
+            if (!target || target.width !== tw || target.height !== th) dropRead();
             gl.disable(gl.BLEND);
             if (phase == null)
                 phase = gpu.createDoubleFBO(w, h, format, gl.NEAREST);
             else
                 phase = gpu.resizeDoubleFBO(phase, w, h, format, gl.NEAREST);
-            const short = Math.min(w, h);
             dims = [w / short, h / short];
 
-            const tw = Math.max(1, Math.round(READ.short * w / short));
-            const th = Math.max(1, Math.round(READ.short * h / short));
             if (!target || target.width !== tw || target.height !== th) {
                 if (target) target.dispose();
                 target = gpu.createFBO(tw, th, ext.formatBytes, gl.NEAREST);
                 bytes = new Uint8Array(tw * th * 4);
-                dropRead();
             }
         }
 

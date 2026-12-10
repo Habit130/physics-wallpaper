@@ -381,6 +381,22 @@ test('the Auto-Rotate and starvation clocks freeze while paused and do not jump 
         `drop after ${(firstDrop + 1) / 60} s of resumed starvation, not at once`);
 });
 
+test('a coverage flip during pause does not reset the starvation clock: a paused step advances nothing', () => {
+    const controller = started({ initial_seed: 'dusk' });
+    measured(controller, [0.26, 0.01], 1.4);   // pigment B starved for 1.4 s, no drop yet
+    controller.setPaused(true);
+    controller.measure([0.26, 0.26]);          // readings flip while paused
+    const pausedFrame = controller.step(1 / 60);
+    assert.equal(pausedFrame.field.primitives.length, 0);
+    assert.deepEqual(pausedFrame.medium.drops, [], 'no drop fires during the pause');
+    controller.measure([0.26, 0.01]);
+    controller.setPaused(false);
+    const resumed = measured(controller, [0.26, 0.01], 0.3);
+    const firstDrop = resumed.findIndex(frame => frame.medium.drops.length > 0);
+    assert.ok(firstDrop >= 0 && (firstDrop + 1) / 60 >= 0.05 && (firstDrop + 1) / 60 <= 0.2,
+        `drop after ${(firstDrop + 1) / 60} s of resumed starvation (1.4 s banked), not restarted`);
+});
+
 test('pausing clears queued pointer splats and a stroke made while paused is ignored', () => {
     const controller = started({ initial_seed: 'dusk' });
     run(controller, 1);
@@ -510,6 +526,42 @@ test('restoring while another pause source is active stays paused and keeps the 
     controller.setPaused(false);
     const first = controller.tick(120000);
     assert.ok(first && first.dt === 0 && first.clear === true && first.layout, 'recovery re-lays on the first resumed frame');
+});
+
+test('changing the pattern after restoration, before the resumed step, crossfades and preserves the medium state', () => {
+    const settings = { initial_seed: 'dusk' };
+    const reference = started(settings);
+    measured(reference, [0.26, 0.01], 2);
+    const runningPattern = reference.getState().pattern;
+    const chosen = PATTERNS.find(pattern => pattern !== runningPattern);
+    reference.applyUserProperties(props({ flow_pattern: chosen }));
+    reference.measure([0.26, 0.01]);
+    const expected = reference.step(1 / 60);
+
+    const controller = started(settings);
+    const frames = measured(controller, [0.26, 0.01], 2);
+    const dropBefore = frames[frames.length - 1].medium.drops[0];
+    assert.equal(dropBefore.pigment, 1, 'a re-seed drop is pouring');
+    controller.setPaused(true);
+    controller.setContextLost(true);
+    assert.equal(controller.contextRestored(), true);
+    // The pattern edit lands while still paused, before any resumed step
+    // consumes the recovery clear: it must crossfade like any other edit,
+    // not restart the evolution from the seeded beginning.
+    assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: chosen })), { reset: false });
+    assert.deepEqual([controller.getState().pattern, controller.getState().nextPattern],
+        [runningPattern, chosen], 'crossfading, not an instant start on the new pattern');
+    const pausedFrame = controller.step(1 / 60);
+    assert.equal(pausedFrame.clear, false, 'the recovery clear is still pending');
+    assert.deepEqual(pausedFrame.medium.drops.map(drop => [drop.pigment, drop.x, drop.y]),
+        [[dropBefore.pigment, dropBefore.x, dropBefore.y]], 'the drop carries on through the pause');
+    controller.setPaused(false);
+    controller.measure([0.26, 0.01]);
+    const restored = controller.step(1 / 60);
+    assert.equal(restored.clear, true);
+    assert.deepEqual(restored.layout, frames[0].layout, 're-laid from the seeded layout');
+    assert.deepEqual(restored.field, expected.field, 'the crossfade continues the evolution');
+    assert.deepEqual(restored.medium, expected.medium, 'growth, starvation clock and drop carry on');
 });
 
 test('contextRestored without a loss is a no-op: no spurious clear and no gate reset', () => {

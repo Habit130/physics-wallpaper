@@ -399,7 +399,8 @@
         let flows;          // [{ pattern, primitives, from, to, fade }] blended by weight
         let sinceRotation;  // seconds the current Random Cycle pattern has run
         let background;     // shared cell modes under every pattern
-        let clearNext;      // true until the first step after a (re)start
+        let clearNext;      // true until the first step after a (re)start or a context recovery
+        let neverStepped;   // true until a step actually runs after a (re)start
         let layout;         // the initial layout handed out with that step
         let pending = [];   // pointer splats waiting for the next step
         let reseedRng;      // re-seed drop placement, nothing else
@@ -434,6 +435,7 @@
             fieldTime = 0;
             sinceRotation = 0;
             clearNext = true;
+            neverStepped = true;
             background = nodeSet(rng, [[1, 0, 1, RATIO.golden], [2, 0, 0.7, RATIO.k]]);
             let pattern = settings.flow_pattern;
             if (pattern === 'random-cycle')
@@ -564,7 +566,8 @@
                 // only follows once the reading has had time to show it.
                 if (drops.some(drop => drop.pigment === s)) return;
                 const starving = coverage[s] < MEDIUM.starved * goal;
-                starvedFor[s] = starving ? starvedFor[s] + dt : 0;
+                // dt 0 (a paused step) advances no clock, reset included.
+                if (dt > 0) starvedFor[s] = starving ? starvedFor[s] + dt : 0;
                 if (starvedFor[s] < MEDIUM.starvedSeconds) return;
                 starvedFor[s] = 0;
                 const deficit = goal - coverage[s];
@@ -623,6 +626,7 @@
             dt = Math.min(MAX_STEP, Math.max(0, Number(dt) || 0));
             const clear = clearNext;
             clearNext = false;
+            if (clear) neverStepped = false;
             const splats = pending;
             pending = [];
             fieldTime += dt * tempo();
@@ -663,8 +667,10 @@
                 if (name === 'flow_pattern' && !reset) {
                     // Before the first step nothing has moved yet (the host's
                     // saved settings arrive just after load): start on the
-                    // saved pattern rather than fade to it.
-                    if (clearNext) begin();
+                    // saved pattern rather than fade to it. A pending
+                    // recovery clear (contextRestored) is not this: the
+                    // evolution has moved, so a pattern edit crossfades.
+                    if (neverStepped) begin();
                     else if (value === 'random-cycle') sinceRotation = 0;
                     else if (value !== current().pattern) fadeTo(value);
                 }
