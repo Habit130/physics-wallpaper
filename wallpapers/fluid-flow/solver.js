@@ -36,8 +36,14 @@ SOFTWARE.
 // linear, keep hue = green / red meaningful wherever dyes mix. Renderers map
 // it to colour.
 //
-// Interface (FluidFlow.solver.create(gpu)):
+// Interface (FluidFlow.solver.create(gpu, quality)):
+//   quality         optional Power Mode budgets { simResolution,
+//                   dyeResolution, pressureIterations }; CONFIG (the High
+//                   budgets) supplies anything missing or invalid
 //   resize()        fit the fields to the canvas, keeping the fluid
+//   setQuality(q)   adopt new budgets live: fields are resized only when
+//                   their dimensions change (the resize copies the picture
+//                   across and frees what it replaces); true if they changed
 //   clear()         empty every field
 //   splat(splats)   apply the controller's splats ({ x, y, dx, dy, dye, hue, sigma });
 //                   a batch with no velocity skips the velocity pass, one
@@ -81,7 +87,16 @@ SOFTWARE.
         return Math.max(CONFIG.DENSITY_DISSIPATION, DENSITY_FLOOR, frameFloor);
     }
 
-    function create (gpu) {
+    function budgetOr (value, fallback) {
+        const number = Number(value);
+        return Number.isFinite(number) && number > 0 ? Math.round(number) : fallback;
+    }
+
+    function create (gpu, quality) {
+        const budgets = quality || {};
+        let simResolution = budgetOr(budgets.simResolution, CONFIG.SIM_RESOLUTION);
+        let dyeResolution = budgetOr(budgets.dyeResolution, CONFIG.DYE_RESOLUTION);
+        let pressureIterations = budgetOr(budgets.pressureIterations, CONFIG.PRESSURE_ITERATIONS);
         const gl = gpu.gl;
         const ext = gpu.ext;
         const vertex = gpu.baseVertexShader;
@@ -391,8 +406,8 @@ SOFTWARE.
         let pressure;
 
         function resize () {
-            const simRes = gpu.getResolution(CONFIG.SIM_RESOLUTION);
-            const dyeRes = gpu.getResolution(CONFIG.DYE_RESOLUTION);
+            const simRes = gpu.getResolution(simResolution);
+            const dyeRes = gpu.getResolution(dyeResolution);
             gl.disable(gl.BLEND);
 
             if (dye == null)
@@ -539,7 +554,7 @@ SOFTWARE.
             pressureProgram.bind();
             gl.uniform2f(pressureProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
             gl.uniform1i(pressureProgram.uniforms.uDivergence, divergence.attach(0));
-            for (let i = 0; i < CONFIG.PRESSURE_ITERATIONS; i++) {
+            for (let i = 0; i < pressureIterations; i++) {
                 gl.uniform1i(pressureProgram.uniforms.uPressure, pressure.read.attach(1));
                 gpu.blit(pressure.write);
                 pressure.swap();
@@ -588,8 +603,22 @@ SOFTWARE.
             programs.forEach(p => p.dispose());
         }
 
+        function setQuality (next) {
+            if (!next || typeof next !== 'object') return false;
+            const sim = budgetOr(next.simResolution, simResolution);
+            const dye = budgetOr(next.dyeResolution, dyeResolution);
+            const pressure = budgetOr(next.pressureIterations, pressureIterations);
+            if (sim === simResolution && dye === dyeResolution && pressure === pressureIterations)
+                return false;
+            simResolution = sim;
+            dyeResolution = dye;
+            pressureIterations = pressure;
+            resize();
+            return true;
+        }
+
         resize();
-        return { resize, clear, splat, step, fields, dispose };
+        return { resize, setQuality, clear, splat, step, fields, dispose };
     }
 
     FluidFlow.solver = { create, CONFIG };

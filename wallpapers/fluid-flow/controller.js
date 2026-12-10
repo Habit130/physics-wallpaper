@@ -18,7 +18,23 @@
  *   applyUserProperties(properties) -> { reset }
  *       Takes Wallpaper Engine's payload ({ name: { value } }, full or partial).
  *       Changing initial_seed or flow_pattern restarts the evolution; every
- *       other setting changes in place. Bad values are clamped or ignored.
+ *       other setting changes in place, power_mode included. Bad values are
+ *       clamped or ignored.
+ *   applyGeneralProperties(properties) -> { hostFps, effectiveFps }
+ *       Takes the host's general payload. A positive finite fps sets the host
+ *       frame-rate cap; 0/false/null clears it; anything else is ignored.
+ *       effectiveFps is the lower active cap of the Power Mode fpsCap and
+ *       the host cap, or null when neither caps.
+ *   setPaused(paused), setDocumentHidden(hidden), setContextLost(lost)
+ *       -> paused (the effective pause state). The effective pause is the
+ *       OR of the three sources; entering it drops queued pointer splats
+ *       and the last pointer sample, leaving it resets the pacing gate.
+ *       Visible Flow Vitality 0 is not a pause source.
+ *   contextRestored() -> recovered
+ *       After a setContextLost(true): clears that source, asks the next
+ *       stepped frame to clear the rebuilt GPU fields once, and resets the
+ *       pacing gate. Settings, seed, preset and evolution clocks carry on;
+ *       an unawakened Blank Start stays dormant. A no-op without a loss.
  *   setAspect(aspect)
  *       The simulation's width / height. Fields and drops are laid out in
  *       physical coordinates for it; it never restarts. Default 1.6.
@@ -27,8 +43,15 @@
  *       primary button state, or null when the pointer leaves. The move since
  *       the last sample stirs the fluid as mouse_mode allows, at the next step;
  *       in Blank Start the first such stroke wakes the Driving Field.
+ *   tick(nowMs) -> { clear, field, splats, dt } or null
+ *       The page loop's pacing gate. Returns a step only when a frame is due
+ *       at nowMs under the effective FPS (with a small vsync tolerance, so
+ *       jittered 60 Hz / 120 Hz callbacks keep their cadence) and no pause
+ *       source is active; dt is the time since the last stepped frame,
+ *       clamped to 1/30 s, and 0 on the first tick after a gate reset.
  *   step(dt) -> { clear, field, splats }
- *       Advances simulated time by dt seconds (at most 0.1).
+ *       Advances simulated time by dt seconds (at most 0.1). While paused it
+ *       is a no-op returning an empty field and consuming nothing.
  *       clear   true on the first step after a (re)start.
  *       field   the Driving Field for this step, a new object every step:
  *               { margin, primitives }. The force is
@@ -55,9 +78,17 @@
  *               gradient coordinate hue (0..1), in a gaussian
  *               exp(-|d|^2 / sigma^2) round (x, y), d in shorter-axis units.
  *               Drops never carry velocity.
- *   getState() -> { settings, seed, preset, nextPreset, dormant }
+ *   getState() -> { settings, seed, preset, nextPreset, dormant, profile,
+ *                   hostFps, effectiveFps, paused, hostPaused,
+ *                   documentHidden, contextLost }
  *       preset is the cyclic preset now running (null in Blank Start) and
  *       nextPreset the one a Random Cycle rotation is fading in, if any.
+ *       profile is a copy of the active Power Mode budgets (POWER_PROFILES);
+ *       paused is the effective pause state.
+ *
+ * POWER_PROFILES (exported) holds the per-mode budgets the page applies:
+ * { fpsCap, maxDpr, simResolution, dyeResolution, pressureIterations,
+ *   bloomResolution, bloomIterations }, with fpsCap/maxDpr null in High.
  *
  * Every pseudo-random choice comes from generators seeded by initial_seed (or
  * by a fresh seed when it is empty), so a seed replays the same evolution of
@@ -91,6 +122,7 @@
         flow_pattern: ['random-cycle', 'blank-start'].concat(PRESETS),
         auto_rotate: ['off', '10m', '30m'],
         mouse_mode: ['hover-drag', 'drag-only', 'off'],
+        power_mode: ['eco', 'balanced', 'high'],
     };
 
     const DEFAULTS = {
@@ -100,6 +132,16 @@
         flow_vitality: 45,
         auto_rotate: '10m',
         mouse_mode: 'hover-drag',
+        power_mode: 'balanced',
+    };
+
+    // Power Mode resource budgets, applied live by the page without a
+    // restart. fpsCap and maxDpr are null when the profile imposes no cap
+    // (High: native refresh rate and full device pixel ratio).
+    const POWER_PROFILES = {
+        eco: { fpsCap: 30, maxDpr: 1.0, simResolution: 96, dyeResolution: 512, pressureIterations: 12, bloomResolution: 128, bloomIterations: 4 },
+        balanced: { fpsCap: 60, maxDpr: 1.5, simResolution: 128, dyeResolution: 768, pressureIterations: 16, bloomResolution: 192, bloomIterations: 6 },
+        high: { fpsCap: null, maxDpr: null, simResolution: 128, dyeResolution: 1024, pressureIterations: 20, bloomResolution: 256, bloomIterations: 8 },
     };
 
     // Settings whose change restarts the evolution; every other one applies in place.
@@ -144,6 +186,7 @@
     const ROTATE_SECONDS = { off: Infinity, '10m': 600, '30m': 1800 };
     const DEFAULT_VITALITY = DEFAULTS.flow_vitality;
     const MAX_STEP = 0.1;        // longest step taken at once, in seconds
+    const TICK_MAX_DT = 1 / 30;  // longest step the pacing gate hands out, in seconds
     const TWO_PI = Math.PI * 2;
     const W0 = TWO_PI / 40;      // base angular rate, radians per field-second
     // Incommensurate rate ratios.
@@ -401,6 +444,12 @@
         let recent;         // the last few drop centres, kept apart from new ones
         let hueBase;
         let lastPointer = null;
+        let hostFps = null;      // the host's global frame-rate cap, or null
+        let lastTickMs = null;   // timestamp of the last tick()-stepped frame
+        let nextTickDue = null;  // when the next capped frame is due, phase-preserved
+        let hostPaused = false;       // setPaused from the host
+        let documentHidden = false;   // document.hidden
+        let contextLost = false;      // the WebGL context is lost
 
         function newFlow (preset) {
             return { preset, primitives: PRESET_BUILDERS[preset](rng) };
@@ -509,6 +558,10 @@
         }
 
         function pointer (sample) {
+            if (effectivePaused()) {
+                lastPointer = null;
+                return;
+            }
             if (!sample) {
                 lastPointer = null;
                 return;
@@ -583,6 +636,8 @@
         }
 
         function step (dt) {
+            if (effectivePaused())
+                return { clear: false, field: { margin: FIELD.margin, primitives: [] }, splats: [] };
             dt = Math.min(MAX_STEP, Math.max(0, Number(dt) || 0));
             const splats = pending;
             pending = [];
@@ -631,9 +686,141 @@
                 settings[name] = value;
                 if (RESTARTING.indexOf(name) >= 0) reset = true;
                 if (name === 'auto_rotate') sinceRotation = 0;
+                if (name === 'power_mode') retimeGate();
             }
             if (reset) restart();
             return { reset };
+        }
+
+        // The combined pause state: any active source pauses. Entering a
+        // pause drops queued pointer splats and the last pointer sample, so
+        // no stale drag carries over; leaving the last source resets the
+        // pacing gate, so resuming steps with dt 0 and no clock jump.
+        // Visible Flow Vitality 0 is none of these sources and never pauses.
+        function effectivePaused () {
+            return hostPaused || documentHidden || contextLost;
+        }
+
+        function syncPause (wasPaused) {
+            const isPaused = effectivePaused();
+            if (isPaused && !wasPaused) {
+                lastPointer = null;
+                pending = [];
+            }
+            if (!isPaused && wasPaused) resetGate();
+            return isPaused;
+        }
+
+        function setPaused (paused) {
+            const was = effectivePaused();
+            hostPaused = !!paused;
+            return syncPause(was);
+        }
+
+        function setDocumentHidden (hidden) {
+            const was = effectivePaused();
+            documentHidden = !!hidden;
+            return syncPause(was);
+        }
+
+        function setContextLost (lost) {
+            const was = effectivePaused();
+            contextLost = !!lost;
+            return syncPause(was);
+        }
+
+        // Recovery from a lost context: the page rebuilds its GPU pipelines
+        // and calls this. Settings, seed, preset and the evolution clocks
+        // are preserved; only the next stepped frame is asked to clear the
+        // (freshly rebuilt) GPU fields once, and the pacing gate resets so
+        // that frame steps with dt 0. An unawakened Blank Start stays
+        // dormant through it. Without a preceding loss this is a no-op.
+        function contextRestored () {
+            if (!contextLost) return false;
+            const was = effectivePaused();
+            contextLost = false;
+            clearNext = true;
+            syncPause(was);
+            return true;
+        }
+
+        function effectiveFps () {
+            const caps = [POWER_PROFILES[settings.power_mode].fpsCap, hostFps]
+                .filter(cap => typeof cap === 'number' && Number.isFinite(cap) && cap > 0);
+            return caps.length ? Math.min.apply(null, caps) : null;
+        }
+
+        // The host fps of an applyGeneralProperties payload: a positive finite
+        // number sets the cap, 0/false/null (the disabled sentinel) clears
+        // it, and anything else — a missing fps, a negative or non-numeric
+        // value, a non-object payload — is ignored and keeps the old cap.
+        function applyGeneralProperties (properties) {
+            const before = hostFps;
+            if (properties && typeof properties === 'object' &&
+                    Object.prototype.hasOwnProperty.call(properties, 'fps')) {
+                let raw = properties.fps;
+                if (raw !== null && typeof raw === 'object' && 'value' in raw) raw = raw.value;
+                if (raw === null || raw === false) hostFps = null;
+                else if (typeof raw === 'number' || typeof raw === 'string') {
+                    const fps = typeof raw === 'string' && raw.trim() === '' ? NaN : Number(raw);
+                    if (Number.isFinite(fps) && fps > 0) hostFps = fps;
+                    else if (fps === 0) hostFps = null;
+                }
+            }
+            const resolved = { hostFps, effectiveFps: effectiveFps() };
+            if (resolved.hostFps !== before) retimeGate();
+            return resolved;
+        }
+
+        // ---- frame pacing: the gate the page loop ticks through ----
+
+        function resetGate () {
+            lastTickMs = null;
+            nextTickDue = null;
+        }
+
+        // A cap change re-times the next frame from the last stepped one.
+        function retimeGate () {
+            if (lastTickMs === null) return;
+            const fps = effectiveFps();
+            nextTickDue = fps ? lastTickMs + 1000 / fps : null;
+        }
+
+        // tick(nowMs) -> { clear, field, splats, dt } stepping, or null when
+        // the frame is not due yet. The due time advances by one interval
+        // from its previous slot (phase preserved) and a frame is due from
+        // a small tolerance before its slot, so a vsync callback jittered a
+        // millisecond early never drops to half rate; a long stall resyncs
+        // the slot instead of bursting catch-up frames. dt is the time
+        // since the last stepped frame, clamped to TICK_MAX_DT; the first
+        // tick after a reset (start or resume) steps with dt 0.
+        // step(dt) remains the plain evolution step underneath.
+        function tick (nowMs) {
+            if (effectivePaused()) return null;
+            const now = Number(nowMs);
+            if (!Number.isFinite(now)) return null;
+            const fps = effectiveFps();
+            const interval = fps ? 1000 / fps : 0;
+            if (lastTickMs === null || now < lastTickMs) {
+                lastTickMs = now;
+                nextTickDue = interval ? now + interval : null;
+                return Object.assign(step(0), { dt: 0 });
+            }
+            const elapsed = now - lastTickMs;
+            if (!interval) {
+                const dt = Math.min(TICK_MAX_DT, elapsed / 1000);
+                lastTickMs = now;
+                return Object.assign(step(dt), { dt });
+            }
+            if (nextTickDue === null) nextTickDue = lastTickMs + interval;
+            const tolerance = Math.max(2, Math.min(4, interval * 0.12));
+            if (now < nextTickDue - tolerance) return null;
+            const dt = Math.min(TICK_MAX_DT, elapsed / 1000);
+            const frame = step(dt);
+            lastTickMs = now;
+            nextTickDue += interval;
+            if (nextTickDue <= now - tolerance) nextTickDue = now + interval;
+            return Object.assign(frame, { dt });
         }
 
         function getState () {
@@ -643,12 +830,20 @@
                 preset: flow ? flow.preset : null,
                 nextPreset: incoming ? incoming.preset : null,
                 dormant,
+                profile: Object.assign({}, POWER_PROFILES[settings.power_mode]),
+                hostFps,
+                effectiveFps: effectiveFps(),
+                paused: effectivePaused(),
+                hostPaused,
+                documentHidden,
+                contextLost,
             };
         }
 
         restart();
-        return { applyUserProperties, setAspect, pointer, step, getState };
+        return { applyUserProperties, applyGeneralProperties, setPaused, setDocumentHidden, setContextLost,
+            contextRestored, setAspect, pointer, step, tick, getState };
     }
 
-    return { createController, PROPERTY_OPTIONS, PRESETS, DEFAULTS };
+    return { createController, PROPERTY_OPTIONS, PRESETS, DEFAULTS, POWER_PROFILES };
 });

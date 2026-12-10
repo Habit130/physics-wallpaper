@@ -48,7 +48,12 @@ SOFTWARE.
         BLOOM_SOFT_KNEE: 0.7,
     };
 
-    function create (gpu) {
+    function create (gpu, quality) {
+        const budgets = quality || {};
+        let bloomResolution = Number.isFinite(Number(budgets.bloomResolution)) && Number(budgets.bloomResolution) > 0
+            ? Math.round(Number(budgets.bloomResolution)) : LOOK.BLOOM_RESOLUTION;
+        let bloomIterations = Number.isFinite(Number(budgets.bloomIterations)) && Number(budgets.bloomIterations) > 0
+            ? Math.round(Number(budgets.bloomIterations)) : LOOK.BLOOM_ITERATIONS;
         const gl = gpu.gl;
         const ext = gpu.ext;
         const vertex = gpu.baseVertexShader;
@@ -180,9 +185,9 @@ SOFTWARE.
 
         function resize () {
             disposeBloom();
-            const res = gpu.getResolution(LOOK.BLOOM_RESOLUTION);
+            const res = gpu.getResolution(bloomResolution);
             bloom = gpu.createFBO(res.width, res.height, ext.formatRGBA, gpu.linear);
-            for (let i = 0; i < LOOK.BLOOM_ITERATIONS; i++) {
+            for (let i = 0; i < bloomIterations; i++) {
                 const width = res.width >> (i + 1);
                 const height = res.height >> (i + 1);
                 if (width < 2 || height < 2) break;
@@ -262,9 +267,25 @@ SOFTWARE.
             programs.forEach(p => p.dispose());
         }
 
+        // Adopts new bloom budgets live, reallocating the bloom chain only
+        // when they actually change; true when it reallocated.
+        function setQuality (next) {
+            if (!next || typeof next !== 'object') return false;
+            const resolution = Number.isFinite(Number(next.bloomResolution)) && Number(next.bloomResolution) > 0
+                ? Math.round(Number(next.bloomResolution)) : bloomResolution;
+            const iterations = Number.isFinite(Number(next.bloomIterations)) && Number(next.bloomIterations) > 0
+                ? Math.round(Number(next.bloomIterations)) : bloomIterations;
+            if (resolution === bloomResolution && iterations === bloomIterations) return false;
+            bloomResolution = resolution;
+            bloomIterations = iterations;
+            resize();
+            return true;
+        }
+
         resize();
         return {
             resize,
+            setQuality,
             update () {},
             render,
             dispose,
