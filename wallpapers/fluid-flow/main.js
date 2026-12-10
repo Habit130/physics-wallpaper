@@ -1,6 +1,15 @@
 // Fluid Flow: the page. Connects the host bridge and the pointer to the
 // Simulation State Controller, carries out its splats and Driving Field on the
-// GPU solver, and draws each frame with the Silk Dye renderer.
+// GPU solver, and draws each stepped frame with the Silk Dye renderer.
+//
+// The page loop is a thin shell over the controller's pacing gate: tick()
+// decides whether a frame steps, and while any pause source is active (host
+// pause, hidden document, lost WebGL context) no frame is scheduled at all,
+// so no simulation step and no GPU pass runs. Power Mode changes are applied
+// to the canvas, solver and renderer budgets when the loop next runs, in
+// place, without clearing the fluid. A lost context drops the GPU objects
+// without disposing them on the dead context; the restored context rebuilds
+// them at the active profile and the controller clears the fresh fields once.
 
 (function (root) {
     'use strict';
@@ -12,10 +21,6 @@
     // them before the fluid starts, so a saved Blank Start or seed applies
     // before anything moves; a plain browser starts after the wait.
     const HOST_WAIT_MS = 400;
-    // Longest step per frame, for the solver and the controller alike. Below
-    // 30 frames a second the fluid runs slower than real time, and so does
-    // the Auto-Rotate clock, which counts simulated seconds.
-    const MAX_DT = 1 / 30;
     const PALETTE_FADE_SECONDS = 1.5;
     // The one renderer the page draws with. A legacy cached visual_mode
     // payload from an older install names a renderer that no longer exists;
@@ -23,61 +28,16 @@
     const RENDERER_ID = 'silk-dye';
 
     const controller = FluidFlow.controller.createController();
+    controller.setDocumentHidden(document.hidden);
+
     let running = false;
-    FluidFlow.host.connect(properties => {
-        controller.applyUserProperties(properties);
-        running = true;
-    });
-
-    const gpu = FluidFlow.gl.create(canvas);
-    if (!gpu) return;                // without WebGL the page stays dark and silent
-    gpu.resizeCanvas();
-    const solver = FluidFlow.solver.create(gpu);
-    const gl = gpu.gl;
-    controller.setAspect(gl.drawingBufferWidth / gl.drawingBufferHeight);
-
-    function startSoon () {
-        setTimeout(() => { running = true; }, HOST_WAIT_MS);
-    }
-    if (document.readyState === 'complete') startSoon();
-    else root.addEventListener('load', startSoon);
-
-    // Pointer: texture coordinates (y up) and the primary button state.
-    let buttonDown = false;
-    function sample (event) {
-        const rect = canvas.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        controller.pointer({
-            x: (event.clientX - rect.left) / rect.width,
-            y: 1 - (event.clientY - rect.top) / rect.height,
-            down: buttonDown,
-        });
-    }
-    function leave () {
-        buttonDown = false;
-        controller.pointer(null);
-    }
-    root.addEventListener('mousedown', event => {
-        if (event.button === 0) buttonDown = true;
-        sample(event);
-    });
-    root.addEventListener('mousemove', sample);
-    root.addEventListener('mouseup', event => {
-        if (event.button === 0) buttonDown = false;
-        sample(event);
-    });
-    root.addEventListener('mouseout', event => {
-        if (!event.relatedTarget) leave();
-    });
-    root.addEventListener('blur', leave);
-
-    // Silk Dye is the only renderer; the registry still resolves it so a
-    // future renderer can plug in without touching the solver.
+    let rafId = null;
+    let gpu = null;
+    let solver = null;
     let renderer = null;
-    function activeRenderer () {
-        if (!renderer) renderer = FluidFlow.renderers.create(RENDERER_ID, gpu);
-        return renderer;
-    }
+    let appliedPowerMode = null;
+    let time = 0;
+    let buttonDown = false;
 
     // The palette follows color_palette, fading over PALETTE_FADE_SECONDS.
     const palettes = FluidFlow.palettes;
@@ -105,30 +65,184 @@
         return paletteShown;
     }
 
-    let last = null;
-    let time = 0;
-    function frame (now) {
-        const dt = last === null ? 0 : Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
-        last = now;
-        if (gpu.resizeCanvas()) {
-            controller.setAspect(gl.drawingBufferWidth / gl.drawingBufferHeight);
-            solver.resize();
-            if (renderer) renderer.resize();
-        }
+    function profile () {
+        return controller.getState().profile;
+    }
 
-        if (running) {
-            time += dt;
-            const commands = controller.step(dt);
-            if (commands.clear) solver.clear();
-            solver.splat(commands.splats);
-            solver.step(dt, commands.field);
-        }
+    function schedule () {
+        if (rafId !== null || !gpu) return;
+        if (controller.getState().paused) return;
+        rafId = root.requestAnimationFrame(frame);
+    }
 
-        const settings = controller.getState().settings;
+    function cancelScheduled () {
+        if (rafId !== null) {
+            root.cancelAnimationFrame(rafId);
+            rafId = null;
+        }
+    }
+
+    // (Re)creates the GPU services at the active Power Mode profile.
+    function buildGpu () {
+        gpu = FluidFlow.gl.create(canvas);
+        if (!gpu) {
+            solver = null;
+            renderer = null;
+            return false;
+        }
+        gpu.resizeCanvas(profile().maxDpr);
+        controller.setAspect(gpu.gl.drawingBufferWidth / gpu.gl.drawingBufferHeight);
+        solver = FluidFlow.solver.create(gpu, profile());
+        renderer = null;
+        appliedPowerMode = controller.getState().settings.power_mode;
+        return true;
+    }
+
+    // Applies a Power Mode switch live: canvas DPR first, then the solver
+    // and renderer budgets, each reallocating only what actually changes.
+    function applyQuality () {
+        const budgets = profile();
+        const changed = gpu.resizeCanvas(budgets.maxDpr);
+        if (changed)
+            controller.setAspect(gpu.gl.drawingBufferWidth / gpu.gl.drawingBufferHeight);
+        solver.setQuality(budgets);
+        if (renderer) {
+            const reallocated = typeof renderer.setQuality === 'function'
+                ? renderer.setQuality(budgets) : false;
+            if (changed && !reallocated) renderer.resize();
+        }
+        appliedPowerMode = controller.getState().settings.power_mode;
+    }
+
+    function fitCanvas () {
+        if (!gpu.resizeCanvas(profile().maxDpr)) return;
+        controller.setAspect(gpu.gl.drawingBufferWidth / gpu.gl.drawingBufferHeight);
+        solver.resize();
+        if (renderer) renderer.resize();
+    }
+
+    // Silk Dye is the only renderer; the registry still resolves it so a
+    // future renderer can plug in without touching the solver.
+    function activeRenderer () {
+        if (!renderer) renderer = FluidFlow.renderers.create(RENDERER_ID, gpu, profile());
+        return renderer;
+    }
+
+    function renderFrame (dt) {
         const active = activeRenderer();
         active.update(solver.fields, dt);
-        active.render(solver.fields, paletteFor(settings.color_palette, dt), { time });
-        root.requestAnimationFrame(frame);
+        active.render(solver.fields, paletteFor(controller.getState().settings.color_palette, dt), { time });
     }
-    root.requestAnimationFrame(frame);
+
+    function frame (now) {
+        rafId = null;
+        if (!gpu || controller.getState().paused) return;
+        if (controller.getState().settings.power_mode !== appliedPowerMode) applyQuality();
+        else fitCanvas();
+
+        if (!running) {
+            // Still waiting for the host's first delivery: paint the dark
+            // solver fields, step nothing.
+            renderFrame(0);
+            schedule();
+            return;
+        }
+
+        const commands = controller.tick(now);
+        if (!commands) {
+            schedule();
+            return;
+        }
+        if (commands.clear) solver.clear();
+        solver.splat(commands.splats);
+        solver.step(commands.dt, commands.field);
+        time += commands.dt;
+        renderFrame(commands.dt);
+        schedule();
+    }
+
+    function onPauseChange () {
+        if (controller.getState().paused) {
+            buttonDown = false;
+            controller.pointer(null);
+            cancelScheduled();
+        } else {
+            schedule();
+        }
+    }
+
+    FluidFlow.host.connect({
+        applyUserProperties (properties) {
+            controller.applyUserProperties(properties);
+            running = true;
+        },
+        applyGeneralProperties (properties) {
+            controller.applyGeneralProperties(properties);
+        },
+        setPaused (paused) {
+            controller.setPaused(paused);
+            onPauseChange();
+        },
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        controller.setDocumentHidden(document.hidden);
+        onPauseChange();
+    });
+
+    canvas.addEventListener('webglcontextlost', event => {
+        event.preventDefault();
+        controller.setContextLost(true);
+        cancelScheduled();
+        // Drop the stale GPU references without disposing them: the context
+        // is gone, so delete calls on it cannot be assumed to work.
+        gpu = null;
+        solver = null;
+        renderer = null;
+        appliedPowerMode = null;
+    });
+
+    canvas.addEventListener('webglcontextrestored', () => {
+        if (!buildGpu()) return;      // no WebGL to rebuild with: stay dark
+        controller.contextRestored();
+        schedule();
+    });
+
+    // Pointer: texture coordinates (y up) and the primary button state.
+    function sample (event) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        controller.pointer({
+            x: (event.clientX - rect.left) / rect.width,
+            y: 1 - (event.clientY - rect.top) / rect.height,
+            down: buttonDown,
+        });
+    }
+    function leave () {
+        buttonDown = false;
+        controller.pointer(null);
+    }
+    root.addEventListener('mousedown', event => {
+        if (event.button === 0) buttonDown = true;
+        sample(event);
+    });
+    root.addEventListener('mousemove', sample);
+    root.addEventListener('mouseup', event => {
+        if (event.button === 0) buttonDown = false;
+        sample(event);
+    });
+    root.addEventListener('mouseout', event => {
+        if (!event.relatedTarget) leave();
+    });
+    root.addEventListener('blur', leave);
+
+    if (!buildGpu()) return;                // without WebGL the page stays dark and silent
+
+    function startSoon () {
+        setTimeout(() => { running = true; }, HOST_WAIT_MS);
+    }
+    if (document.readyState === 'complete') startSoon();
+    else root.addEventListener('load', startSoon);
+
+    schedule();
 })(window);

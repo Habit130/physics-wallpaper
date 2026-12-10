@@ -5,9 +5,10 @@ Branch: master
 Commit: a2d292931f19d9b3b9f564e23e6c32729d2121c3
 License: MIT (see `LICENSE`, copied unchanged from upstream)
 
-`Fluid Flow` is the Stage 2 wallpaper. It is derived from the same pinned
-upstream commit as the frozen Stage 1 `fluid-baseline` package, which stays
-unchanged beside it.
+`Fluid Flow` is the Stage 2 wallpaper, upgraded in Stage 3 for long-running
+energy efficiency, pause pacing and WebGL recovery. It is derived from the
+same pinned upstream commit as the frozen Stage 1 `fluid-baseline` package,
+which stays unchanged beside it.
 
 ## Files from upstream
 
@@ -63,10 +64,44 @@ rainbow colours.
   shoulder, and blue-noise dithering on every frame.
 - **Palettes** (`palettes.js`, new): Rose Dusk Pink (default), Aurora
   Cyan-Violet, Abyssal Bioluminescence, Amber Ember and Moonlit Silver.
-- **Host** (`host-bridge.js`, new; `project.json`): the six
+- **Host** (`host-bridge.js`, new; `project.json`): the seven
   `general.properties` controls and a `wallpaperPropertyListener` registered
   synchronously in global scope.
 - **Pointer**: hover and drag anywhere on the page, gated by `mouse_mode`;
   touch input is not handled.
 - Added `project.json`, `preview.jpg` (a 640x320 capture of Fluid Flow's
   Twin-Vortex Orbit in Rose Dusk Pink) and this file.
+
+## Stage 3 customizations
+
+- **Power Mode** (`project.json`, `controller.js`): a seventh combo control,
+  `power_mode` (`Eco` / `Balanced` / `High`, default `Balanced`), appended
+  after the six Stage 2 controls. The controller's exported `POWER_PROFILES`
+  map each mode to its frame-rate cap, canvas DPR cap, simulation and dye
+  resolutions, pressure iterations, and bloom resolution and iterations
+  (High keeps the pre-Stage-3 budgets and imposes no caps). Switching applies
+  live in place: it never restarts the evolution, and only `initial_seed` or
+  `flow_pattern` still do.
+- **Frame pacing, host cap and pause** (`controller.js`, `host-bridge.js`,
+  `main.js`): the bridge also buffers `applyGeneralProperties` (the host FPS
+  cap; 0/false/null clears it, invalid values are ignored) and `setPaused`
+  deliveries in arrival order. The controller resolves the effective FPS as
+  the lower of the Power Mode and host caps and gates frames through
+  `tick(nowMs)` with a small vsync tolerance, clamping `dt` to 1/30 s. While
+  the host pause, `document.hidden`, or a lost WebGL context is active, the
+  page schedules no animation frame, steps nothing, advances no clock, and
+  runs no GPU pass; resuming resets the frame clock. Visible-pointer
+  inactivity never downclocks, and Flow Vitality 0 stays interactive.
+- **Live GPU quality** (`gl.js`, `solver.js`, `silk-dye.js`, `renderers.js`):
+  the context is requested with the `low-power` power preference, the canvas
+  resize honours the profile DPR cap, and the solver and Silk Dye renderer
+  accept quality budgets at creation and through `setQuality`, resizing and
+  disposing framebuffers only when their dimensions actually change and
+  keeping the live dye and velocity fields across a switch.
+- **Context-loss recovery** (`main.js`, `controller.js`): on
+  `webglcontextlost` the page prevents the default loss, halts the loop and
+  drops its GPU references without disposing them on the dead context. On
+  `webglcontextrestored` it rebuilds the WebGL services, solver and renderer
+  at the active profile and canvas size; the controller clears the fresh
+  fields once and resumes the same settings, palette, pattern and evolution
+  (or stays dormant in an unawakened Blank Start), with no overlay.

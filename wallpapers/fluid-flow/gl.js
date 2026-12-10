@@ -34,7 +34,7 @@ SOFTWARE.
 
     // Returns the shared GPU services for `canvas`, or null without WebGL.
     function create (canvas) {
-        const params = { alpha: false, depth: false, stencil: false, antialias: false, preserveDrawingBuffer: false };
+        const params = { alpha: false, depth: false, stencil: false, antialias: false, preserveDrawingBuffer: false, powerPreference: 'low-power' };
         let gl = canvas.getContext('webgl2', params);
         const isWebGL2 = !!gl;
         if (!isWebGL2)
@@ -328,9 +328,13 @@ SOFTWARE.
             return { width: min, height: max };
         }
 
-        // Matches the canvas to its displayed size in device pixels; true if it changed.
-        function resizeCanvas () {
-            const ratio = root.devicePixelRatio || 1;
+        // Matches the canvas to its displayed size in device pixels, capped
+        // at maxDpr when one is given (the Power Mode canvas budget); true
+        // if it changed.
+        function resizeCanvas (maxDpr) {
+            let ratio = root.devicePixelRatio || 1;
+            if (typeof maxDpr === 'number' && Number.isFinite(maxDpr) && maxDpr > 0)
+                ratio = Math.min(ratio, maxDpr);
             const width = Math.max(1, Math.floor(canvas.clientWidth * ratio));
             const height = Math.max(1, Math.floor(canvas.clientHeight * ratio));
             if (canvas.width === width && canvas.height === height) return false;

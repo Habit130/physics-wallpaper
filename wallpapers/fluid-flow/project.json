@@ -71,6 +71,17 @@
           { "label": "Drag Only", "value": "drag-only" },
           { "label": "Off", "value": "off" }
         ]
+      },
+      "power_mode": {
+        "order": 6,
+        "text": "Power Mode",
+        "type": "combo",
+        "value": "balanced",
+        "options": [
+          { "label": "Eco", "value": "eco" },
+          { "label": "Balanced", "value": "balanced" },
+          { "label": "High", "value": "high" }
+        ]
       }
     }
   }
