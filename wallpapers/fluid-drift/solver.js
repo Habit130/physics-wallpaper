@@ -34,8 +34,14 @@ SOFTWARE.
 // There is no dye: colour is the marbling medium's (medium.js), which reads
 // this solver's velocity.
 //
-// Interface (FluidDrift.solver.create(gpu)):
+// Interface (FluidDrift.solver.create(gpu, quality)):
+//   quality         optional Power Mode budgets { simResolution,
+//                   pressureIterations }; CONFIG (the High budgets) supplies
+//                   anything missing or invalid
 //   resize()        fit the fields to the canvas, keeping the flow
+//   setQuality(q)   adopt new budgets live: fields are resized only when
+//                   their dimensions change (the resize copies the picture
+//                   across and frees what it replaces); true if they changed
 //   clear()         stop all motion
 //   splat(splats)   apply the controller's pointer impulses ({ x, y, dx, dy, sigma })
 //   step(dt, field) advance the fluid by dt seconds under the controller's
@@ -63,7 +69,15 @@ SOFTWARE.
     const MAX_PRIMITIVES = 24;
     const PRIMITIVE_KINDS = { gauss: 0, mode: 1 };
 
-    function create (gpu) {
+    function budgetOr (value, fallback) {
+        const number = Number(value);
+        return Number.isFinite(number) && number > 0 ? Math.round(number) : fallback;
+    }
+
+    function create (gpu, quality) {
+        const budgets = quality || {};
+        let simResolution = budgetOr(budgets.simResolution, CONFIG.SIM_RESOLUTION);
+        let pressureIterations = budgetOr(budgets.pressureIterations, CONFIG.PRESSURE_ITERATIONS);
         const gl = gpu.gl;
         const ext = gpu.ext;
         const vertex = gpu.baseVertexShader;
@@ -351,7 +365,7 @@ SOFTWARE.
         let pressure;
 
         function resize () {
-            const simRes = gpu.getResolution(CONFIG.SIM_RESOLUTION);
+            const simRes = gpu.getResolution(simResolution);
             gl.disable(gl.BLEND);
 
             if (velocity == null)
@@ -476,7 +490,7 @@ SOFTWARE.
             pressureProgram.bind();
             gl.uniform2f(pressureProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
             gl.uniform1i(pressureProgram.uniforms.uDivergence, divergence.attach(0));
-            for (let i = 0; i < CONFIG.PRESSURE_ITERATIONS; i++) {
+            for (let i = 0; i < pressureIterations; i++) {
                 gl.uniform1i(pressureProgram.uniforms.uPressure, pressure.read.attach(1));
                 gpu.blit(pressure.write);
                 pressure.swap();
@@ -513,8 +527,20 @@ SOFTWARE.
             programs.forEach(p => p.dispose());
         }
 
+        function setQuality (next) {
+            if (!next || typeof next !== 'object') return false;
+            const sim = budgetOr(next.simResolution, simResolution);
+            const pressure = budgetOr(next.pressureIterations, pressureIterations);
+            if (sim === simResolution && pressure === pressureIterations)
+                return false;
+            simResolution = sim;
+            pressureIterations = pressure;
+            resize();
+            return true;
+        }
+
         resize();
-        return { resize, clear, splat, step, fields, dispose };
+        return { resize, setQuality, clear, splat, step, fields, dispose };
     }
 
     FluidDrift.solver = { create, CONFIG };

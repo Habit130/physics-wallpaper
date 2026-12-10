@@ -28,9 +28,12 @@ SOFTWARE.
 // resize frees what it replaces instead of leaking it.
 //
 // Formats (ext): formatRGBA, formatRG and formatR are the upstream half-float
-// fields; formatPhase is RGBA32F where a 32-bit float render target passes a
-// probe (EXT_color_buffer_float, WebGL 2) and formatRGBA otherwise; formatBytes
-// is plain RGBA8 for read-back.
+// fields; formatPhaseFloat is RGBA32F where a 32-bit float render target passes
+// a probe (EXT_color_buffer_float, WebGL 2), else null, and formatPhaseHalf is
+// formatRGBA; formatPhase defaults to the float format when there is one.
+// formatBytes is plain RGBA8 for read-back. The medium picks between the float
+// and half phase formats by Power Mode, and resizeDoubleFBO reallocates (and
+// copies the picture) when the format changes, not only when the size does.
 
 (function (root) {
     'use strict';
@@ -39,7 +42,7 @@ SOFTWARE.
 
     // Returns the shared GPU services for `canvas`, or null without WebGL.
     function create (canvas) {
-        const params = { alpha: false, depth: false, stencil: false, antialias: false, preserveDrawingBuffer: false };
+        const params = { alpha: false, depth: false, stencil: false, antialias: false, preserveDrawingBuffer: false, powerPreference: 'low-power' };
         let gl = canvas.getContext('webgl2', params);
         const isWebGL2 = !!gl;
         if (!isWebGL2)
@@ -78,14 +81,16 @@ SOFTWARE.
             formatR = formatRGBA;
         }
         if (!formatRGBA || !formatRG || !formatR) return null;
-        let formatPhase = null;
+        let formatPhaseFloat = null;
         if (colorBufferFloat && supportsRenderFormat(gl.RGBA32F, gl.RGBA, gl.FLOAT))
-            formatPhase = { internalFormat: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT };
+            formatPhaseFloat = { internalFormat: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT };
         const formatBytes = { internalFormat: isWebGL2 ? gl.RGBA8 : gl.RGBA, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
 
         const ext = {
             formatRGBA, formatRG, formatR, formatBytes,
-            formatPhase: formatPhase || formatRGBA,
+            formatPhaseFloat,
+            formatPhaseHalf: formatRGBA,
+            formatPhase: formatPhaseFloat || formatRGBA,
             halfFloatTexType,
             supportLinearFiltering: !!supportLinearFiltering,
         };
@@ -260,6 +265,7 @@ SOFTWARE.
             return {
                 width: w,
                 height: h,
+                format,
                 texelSizeX: fbo1.texelSizeX,
                 texelSizeY: fbo1.texelSizeY,
                 get read () { return fbo1; },
@@ -278,9 +284,16 @@ SOFTWARE.
             };
         }
 
+        function sameFormat (a, b) {
+            return !!a && !!b && a.internalFormat === b.internalFormat &&
+                a.format === b.format && a.type === b.type;
+        }
+
         // Resizes a double framebuffer, keeping its picture and freeing the old pair.
+        // A format change at the same size (the phase field's RGBA16F <-> RGBA32F
+        // Power Mode switch) also reallocates and copies across.
         function resizeDoubleFBO (target, w, h, format, filter) {
-            if (target.width === w && target.height === h) return target;
+            if (target.width === w && target.height === h && sameFormat(target.format, format)) return target;
             const oldRead = target.read;
             const oldWrite = target.write;
             const read = createFBO(w, h, format, filter);
@@ -291,6 +304,7 @@ SOFTWARE.
             oldWrite.dispose();
             target.read = read;
             target.write = createFBO(w, h, format, filter);
+            target.format = format;
             target.width = w;
             target.height = h;
             target.texelSizeX = 1.0 / w;
@@ -342,9 +356,13 @@ SOFTWARE.
             return { width: min, height: max };
         }
 
-        // Matches the canvas to its displayed size in device pixels; true if it changed.
-        function resizeCanvas () {
-            const ratio = root.devicePixelRatio || 1;
+        // Matches the canvas to its displayed size in device pixels, capped
+        // at maxDpr when one is given (the Power Mode canvas budget); true
+        // if it changed.
+        function resizeCanvas (maxDpr) {
+            let ratio = root.devicePixelRatio || 1;
+            if (typeof maxDpr === 'number' && Number.isFinite(maxDpr) && maxDpr > 0)
+                ratio = Math.min(ratio, maxDpr);
             const width = Math.max(1, Math.floor(canvas.clientWidth * ratio));
             const height = Math.max(1, Math.floor(canvas.clientHeight * ratio));
             if (canvas.width === width && canvas.height === height) return false;

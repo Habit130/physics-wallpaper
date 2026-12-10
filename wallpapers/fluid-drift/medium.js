@@ -17,18 +17,27 @@
 //      each pigment clamped to 0..1 and both scaled down if cA + cB > 1.
 //      shape = 4 c (1 - c), times `thin` while growing: regrowth favours thin
 //      ribbons over wide calm pools, so colour does not drain to the walls.
-//   3. Reading: every READ_SECONDS the field is box-averaged into a small
-//      RGBA8 target and read back (asynchronously through a pixel buffer and a
-//      fence on WebGL 2) as the mean cA and cB the controller regulates.
+//   3. Reading: every readSeconds (the active Power Mode's mass-readback
+//      interval) the field is box-averaged into a small RGBA8 target and read
+//      back (asynchronously through a pixel buffer and a fence on WebGL 2)
+//      as the mean cA and cB the controller regulates.
 //
-// The phase field is RGBA32F where the GPU can render to it, else RGBA16F
-// (values live in 0..1, so half floats are adequate). Every pass samples it
-// with NEAREST filtering and manual bilinear interpolation. Its grid follows
-// the display: the shorter side is 0.55 x the canvas's shorter side in
-// device pixels, clamped to 448..960 texels.
+// The phase field's storage follows the active Power Mode: RGBA32F where the
+// profile prefers float and the GPU can render to it, else RGBA16F (values
+// live in 0..1, so half floats are adequate). Every pass samples it with
+// NEAREST filtering and manual bilinear interpolation. Its grid follows the
+// display and the profile: the shorter side is phaseScale x the canvas's
+// shorter side in device pixels, clamped to phaseMin..phaseMax texels.
 //
-// Interface (FluidDrift.medium.create(gpu)):
-//   resize()                        fit the grid to the canvas, keeping the picture
+// Interface (FluidDrift.medium.create(gpu, quality)):
+//   quality              optional Power Mode budgets { phaseScale, phaseMin,
+//                        phaseMax, preferFloatPhase, readSeconds }; CONFIG
+//                        (the High budgets) supplies anything missing/invalid
+//   resize()             fit the grid to the canvas, keeping the picture
+//   setQuality(q)        adopt new budgets live: any in-flight readback is
+//                        cancelled first, then the phase field is reallocated
+//                        and copied across when its grid or format changes;
+//                        true if any budget changed
 //   reset(layout, targets)          lay both pigments out afresh from the
 //                                   controller's layout and targets
 //   step(dt, velocity, medium)      advance by dt seconds through the solver's
@@ -43,7 +52,9 @@
 
     const FluidDrift = root.FluidDrift = root.FluidDrift || {};
 
-    const GRID = { scale: 0.55, min: 448, max: 960 };
+    // The High Power Mode budgets (the pre-Stage-3 behaviour); create() and
+    // setQuality fall back to the current values for anything invalid.
+    const CONFIG = { phaseScale: 0.55, phaseMin: 448, phaseMax: 960, preferFloatPhase: true, readSeconds: 0.2 };
     const PHASE = {
         WIDTH2: 1.3,             // interface width squared, texels^2
         CHI: 2.5,                // immiscibility
@@ -53,10 +64,22 @@
         THIN_REACH: 6,           // texels to the ribbon-width taps
     };
     const LAYOUT = { scale: 3.6, fill: 1.6, fadeFrom: 0.01, fadeTo: 0.06 };
-    const READ = { seconds: 0.2, short: 80 };
+    const READ = { short: 80 };
     const MAX_DROPS = 4;
 
-    function create (gpu) {
+    function budgetOr (value, fallback) {
+        const number = Number(value);
+        return Number.isFinite(number) && number > 0 ? number : fallback;
+    }
+
+    function create (gpu, quality) {
+        const budgets = quality || {};
+        let phaseScale = budgetOr(budgets.phaseScale, CONFIG.phaseScale);
+        let phaseMin = Math.round(budgetOr(budgets.phaseMin, CONFIG.phaseMin));
+        let phaseMax = Math.max(phaseMin, Math.round(budgetOr(budgets.phaseMax, CONFIG.phaseMax)));
+        let preferFloatPhase = typeof budgets.preferFloatPhase === 'boolean'
+            ? budgets.preferFloatPhase : CONFIG.preferFloatPhase;
+        let readSeconds = budgetOr(budgets.readSeconds, CONFIG.readSeconds);
         const gl = gpu.gl;
         const ext = gpu.ext;
         const vertex = gpu.baseVertexShader;
@@ -240,22 +263,29 @@
         let finished = null;     // a reading not yet collected
         let bytes = null;
 
+        // The phase storage for the active profile: RGBA32F when the profile
+        // prefers float and the GPU passed the probe, else RGBA16F.
+        function phaseFormat () {
+            return preferFloatPhase && ext.formatPhaseFloat ? ext.formatPhaseFloat : ext.formatPhaseHalf;
+        }
+
         function gridSize () {
             const width = gl.drawingBufferWidth;
             const height = gl.drawingBufferHeight;
             const shortPx = Math.min(width, height);
-            const short = Math.min(GRID.max, Math.max(GRID.min, Math.round(GRID.scale * shortPx)));
+            const short = Math.min(phaseMax, Math.max(phaseMin, Math.round(phaseScale * shortPx)));
             const long = Math.max(short, Math.round(short * Math.max(width, height) / shortPx));
             return width >= height ? [long, short] : [short, long];
         }
 
         function resize () {
             const [w, h] = gridSize();
+            const format = phaseFormat();
             gl.disable(gl.BLEND);
             if (phase == null)
-                phase = gpu.createDoubleFBO(w, h, ext.formatPhase, gl.NEAREST);
+                phase = gpu.createDoubleFBO(w, h, format, gl.NEAREST);
             else
-                phase = gpu.resizeDoubleFBO(phase, w, h, ext.formatPhase, gl.NEAREST);
+                phase = gpu.resizeDoubleFBO(phase, w, h, format, gl.NEAREST);
             const short = Math.min(w, h);
             dims = [w / short, h / short];
 
@@ -335,7 +365,7 @@
 
             sinceRead += dt;
             collect();
-            if (sinceRead >= READ.seconds && !pendingRead) {
+            if (sinceRead >= readSeconds && !pendingRead) {
                 sinceRead = 0;
                 startRead();
             }
@@ -391,6 +421,30 @@
             return result;
         }
 
+        // Adopts new Power Mode budgets live. An in-flight PBO/fence readback
+        // is cancelled before any reallocation, and resize copies the phase
+        // picture into the new grid/format pair, freeing the replaced pair.
+        function setQuality (next) {
+            if (!next || typeof next !== 'object') return false;
+            const scale = budgetOr(next.phaseScale, phaseScale);
+            const min = Math.round(budgetOr(next.phaseMin, phaseMin));
+            const max = Math.max(min, Math.round(budgetOr(next.phaseMax, phaseMax)));
+            const preferFloat = typeof next.preferFloatPhase === 'boolean'
+                ? next.preferFloatPhase : preferFloatPhase;
+            const seconds = budgetOr(next.readSeconds, readSeconds);
+            if (scale === phaseScale && min === phaseMin && max === phaseMax &&
+                    preferFloat === preferFloatPhase && seconds === readSeconds)
+                return false;
+            phaseScale = scale;
+            phaseMin = min;
+            phaseMax = max;
+            preferFloatPhase = preferFloat;
+            readSeconds = seconds;
+            dropRead();
+            resize();
+            return true;
+        }
+
         function dispose () {
             dropRead();
             if (phase) phase.dispose();
@@ -401,6 +455,7 @@
         resize();
         return {
             resize,
+            setQuality,
             reset,
             step,
             reading,
@@ -409,5 +464,5 @@
         };
     }
 
-    FluidDrift.medium = { create };
+    FluidDrift.medium = { create, CONFIG };
 })(window);

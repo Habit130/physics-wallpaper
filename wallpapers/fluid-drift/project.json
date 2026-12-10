@@ -99,6 +99,17 @@
         "step": 1,
         "fraction": false,
         "value": 60
+      },
+      "power_mode": {
+        "order": 9,
+        "text": "Power Mode",
+        "type": "combo",
+        "value": "balanced",
+        "options": [
+          { "label": "Eco", "value": "eco" },
+          { "label": "Balanced", "value": "balanced" },
+          { "label": "High", "value": "high" }
+        ]
       }
     }
   }
