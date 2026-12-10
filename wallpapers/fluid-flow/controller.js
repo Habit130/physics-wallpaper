@@ -813,7 +813,7 @@
                 return Object.assign(step(dt), { dt });
             }
             if (nextTickDue === null) nextTickDue = lastTickMs + interval;
-            const tolerance = Math.max(1, Math.min(4, interval * 0.12));
+            const tolerance = Math.max(2, Math.min(4, interval * 0.12));
             if (now < nextTickDue - tolerance) return null;
             const dt = Math.min(TICK_MAX_DT, elapsed / 1000);
             const frame = step(dt);

@@ -283,6 +283,13 @@ test('tick is uncapped in High: every jittered 120 Hz frame steps', () => {
     assert.ok(Math.abs(stepped[1].dt - 1 / 120) < 0.002, 'dt is one 120 Hz frame');
 });
 
+test('a host cap of 120 FPS in High tolerates jittered 120 Hz vsync without skipping frames', () => {
+    const controller = started({ power_mode: 'high' });
+    controller.applyGeneralProperties({ fps: 120 });
+    const timestamps = jittered(120, 3);
+    assert.equal(tickStream(controller, timestamps).length, timestamps.length);
+});
+
 test('a host cap of 20 FPS throttles Balanced to about 20 FPS and dt never exceeds 1/30 s', () => {
     const controller = createController();
     controller.applyGeneralProperties({ fps: 20 });

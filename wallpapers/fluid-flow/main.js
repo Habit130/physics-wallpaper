@@ -9,7 +9,8 @@
 // to the canvas, solver and renderer budgets when the loop next runs, in
 // place, without clearing the fluid. A lost context drops the GPU objects
 // without disposing them on the dead context; the restored context rebuilds
-// them at the active profile and the controller clears the fresh fields once.
+// them at the active profile (deferred while another pause source is
+// active) and the controller clears the fresh fields once.
 
 (function (root) {
     'use strict';
@@ -36,6 +37,7 @@
     let solver = null;
     let renderer = null;
     let appliedPowerMode = null;
+    let rebuildPending = false;
     let time = 0;
     let buttonDown = false;
 
@@ -167,6 +169,9 @@
             controller.pointer(null);
             cancelScheduled();
         } else {
+            // A context restored while another pause source was active is
+            // rebuilt only now, so no GPU work runs under a pause.
+            if (rebuildPending && !gpu && buildGpu()) rebuildPending = false;
             schedule();
         }
     }
@@ -203,8 +208,12 @@
     });
 
     canvas.addEventListener('webglcontextrestored', () => {
-        if (!buildGpu()) return;      // no WebGL to rebuild with: stay dark
         controller.contextRestored();
+        if (controller.getState().paused) {
+            rebuildPending = true;    // rebuilt when the last pause source clears
+            return;
+        }
+        if (!buildGpu()) return;      // no WebGL to rebuild with: stay dark
         schedule();
     });
 
