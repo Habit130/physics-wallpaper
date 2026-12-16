@@ -1,6 +1,6 @@
 # Build and verification
 
-How to build and verify the wallpaper packages. Keep it in step with the checks: `scripts/smoke.sh` runs every command in the table below, and agov registers that script as this repository's required check (`AGENTS.md`, Collaboration and delivery).
+How to build and verify the wallpaper packages. Keep it in step with the checks: `scripts/smoke.sh` runs every command in the table below, and agov registers that script as this repository's required check (`AGENTS.md`, section 协作与交付).
 
 ## Commands
 
