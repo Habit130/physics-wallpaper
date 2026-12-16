@@ -1,6 +1,6 @@
 # Build and verification
 
-Initialize records what the generator ran. Maintain this repository-owned file by PR (medium floor under `docs/agents/`). Builder runs and checks these procedures. Planner uses them for ticket Verification.
+How to build and verify the wallpaper packages. Keep it in step with the checks: `scripts/smoke.sh` runs every command in the table below, and agov registers that script as this repository's required check (`AGENTS.md`, Collaboration and delivery).
 
 ## Commands
 
@@ -12,6 +12,8 @@ The product is static web wallpaper packages under `wallpapers/`, one directory 
 | Verifier unit tests | `python3 -m unittest discover -s tools/tests -v` | Exit 0 and `OK` |
 | Fluid Flow controller tests | `node --test tools/tests/fluid-flow-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
 | Fluid Drift controller tests | `node --test tools/tests/fluid-drift-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
+
+To run all four in order, stopping at the first failure: `sh scripts/smoke.sh` (exit 0 when all pass).
 
 Name each test file as above: Node.js versions differ in how they expand a directory or glob given to `--test`. The controller tests load `wallpapers/fluid-flow/controller.js`, the Simulation State Controller, and check through its public interface, `step(dt)` returning `{ clear, field, splats }`, plus `tick(nowMs)`, `applyGeneralProperties`, the pause setters, `contextRestored`, `getState` and the exported `POWER_PROFILES`; they also load `wallpapers/fluid-flow/host-bridge.js` through its `createHostBridge` factory. They read the Driving Field descriptor (`field`) with a JavaScript copy of the solver's force-pass formula (`solver.js`), so a change to one needs the same change to the other. The splat `sigma` convention is shared the same way: the controller converts the pointer's upstream radius to `sigma`, and the solver's splat pass turns `sigma` back into the upstream shader metric; the tests pin only the controller side. They cover:
 
@@ -132,17 +134,8 @@ Fluid Drift (it has no `?debug=1` and no panel):
 
 ## CI
 
-The only workflows are the generator's governance workflows; there is no product build or test CI.
-
-| Workflow | Job | Trigger | Covers |
-| --- | --- | --- | --- |
-| `governance-gate` | `governance-gate` | `pull_request_target` on PRs to `main` (opened, edited, synchronize, reopened) | PR governance inputs; no Verification command |
-| `merge-watch` | `merge-watch` | push to `main`; completed workflow runs on `main` | Miss records after merge; not a PR check |
-
-Required checks: the fixed `governance-gate` check only; the record confirms no additional required check. The gate first applies on the PR after the Initialize PR.
+There is no GitHub Actions workflow and no required remote check. Verification is local: agov runs `scripts/smoke.sh` from a clean export of the commit.
 
 ## Actions secrets
 
-CI uses no Actions secret.
-
-For the owner action follow `AGENTS.md`, Secrets. Use the ticket fields from `planner.md`, Tickets.
+No Actions secret is used.
