@@ -1,0 +1,37 @@
+# Product CI: runs scripts/smoke.sh, the repository's registered behaviour
+# check (package contract, verifier unit tests, both controller suites; see
+# docs/build.md). It reports one check named "smoke" on each pull request
+# head and on each commit landed on main, so the default branch can require
+# it. Work branches are covered through their pull request only, which keeps
+# exactly one "smoke" run per commit.
+name: smoke
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Toolchain
+        run: python3 --version && node --version
+      - name: scripts/smoke.sh
+        run: sh scripts/smoke.sh
