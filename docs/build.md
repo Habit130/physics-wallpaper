@@ -134,8 +134,8 @@ Fluid Drift (it has no `?debug=1` and no panel):
 
 ## CI
 
-There is no GitHub Actions workflow and no required remote check. Verification is local: agov runs `scripts/smoke.sh` from a clean export of the commit.
+GitHub Actions runs `sh scripts/smoke.sh` as `smoke` on pull requests to `main` and pushes to `main`. The separate `agov-risk` job checks the full change history on branch pushes. Routine delivery requires both checks. Locally, agov runs `scripts/smoke.sh` from a clean export of the commit.
 
 ## Actions secrets
 
-No Actions secret is used.
+No custom Actions secrets are required. The risk check uses the read-only GitHub Actions token to verify owner approval for sensitive changes.
