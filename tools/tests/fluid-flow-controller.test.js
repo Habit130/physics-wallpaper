@@ -24,6 +24,8 @@ const MANIFEST_PROPERTIES = manifest.general.properties;
 // at the centre), Dirichlet cell modes and the gyre windowed by
 // sin(pi X) sin(pi Y), the sum multiplied by the quintic four-edge envelope,
 // and the forcing (texels/s^2) = (d psi/dy, -d psi/dx) by central differences.
+// Turbulence's Fourier modes are read the same way (solver.js's
+// turbulenceForceProgram).
 
 const PI = Math.PI;
 
@@ -65,6 +67,11 @@ function psiAt (field, u, v, dims) {
             throw new Error('unknown primitive kind ' + p.kind);
         }
         total += p.amplitude * value;
+    }
+    // Turbulence: Fourier modes in cycles per shorter-axis unit, no cell window.
+    for (const m of field.modes || []) {
+        const phase = 2 * PI * (m.kx * px + m.ky * py);
+        total += m.ar * Math.cos(phase) - m.ai * Math.sin(phase);
     }
     const wallX = Math.min(u, 1 - u) * dims[0];
     const wallY = Math.min(v, 1 - v) * dims[1];
@@ -718,7 +725,8 @@ test('initial_seed is read as trimmed text', () => {
 
 // ---- running the controller ----
 
-const PRESETS = PROPERTY_OPTIONS.flow_pattern.filter(id => id !== 'random-cycle' && id !== 'blank-start');
+// The five cyclic presets: every pattern but Random Cycle, Blank Start and Turbulence.
+const PRESETS = PROPERTY_OPTIONS.flow_pattern.filter(id => !['random-cycle', 'blank-start', 'turbulence'].includes(id));
 
 // Steps a controller for `seconds` of simulated time and returns every frame.
 function run (controller, seconds, dt = 1 / 60) {
@@ -1343,4 +1351,284 @@ test('live setting changes leave the running evolution untouched', () => {
         controller.applyUserProperties(props({ [name]: value }));
         assert.deepEqual(run(controller, 20), expected, name);
     }
+});
+
+// ---- Turbulence: band-limited stochastic forcing ----
+
+const TURBULENCE = { flow_pattern: 'turbulence', initial_seed: 'dusk' };
+const TURBULENCE_RMS = 900;   // RMS forcing at the default vitality, texels/s^2
+
+// Mean-square forcing over the interior, clear of the 0.12 envelope band.
+function interiorMeanSquare (field, aspect = 1.6, n = 12) {
+    let sum = 0;
+    for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+            const [fx, fy] = forcing(field, 0.1 + 0.8 * (i + 0.5) / n, 0.15 + 0.7 * (j + 0.5) / n, aspect);
+            sum += fx * fx + fy * fy;
+        }
+    return sum / (n * n);
+}
+
+test('Turbulence is its own pattern: offered last, never part of Random Cycle', () => {
+    assert.equal(PROPERTY_OPTIONS.flow_pattern[PROPERTY_OPTIONS.flow_pattern.length - 1], 'turbulence');
+    assert.deepEqual(MANIFEST_PROPERTIES.flow_pattern.options[MANIFEST_PROPERTIES.flow_pattern.options.length - 1],
+        { label: 'Turbulence', value: 'turbulence' });
+    assert.ok(!require(path.join(PACKAGE, 'controller.js')).PRESETS.includes('turbulence'));
+    const chosen = new Set();
+    for (let i = 0; i < 60; i++) {
+        const controller = started({ initial_seed: 'seed-' + i, auto_rotate: '10m' });
+        chosen.add(controller.getState().preset);
+        if (i < 6) {
+            for (let k = 0; k < 5; k++) {
+                run(controller, 11 * MINUTE, 0.5);
+                chosen.add(controller.getState().preset);
+            }
+        }
+    }
+    assert.ok(!chosen.has('turbulence'));
+});
+
+test('each Turbulence step carries the regime and at most 20 finite Fourier modes, and no primitives', () => {
+    const controller = started(TURBULENCE);
+    assert.equal(controller.getState().preset, 'turbulence');
+    const frames = run(controller, 5);
+    assert.equal(frames[0].clear, true);
+    assert.ok(frames.slice(1).every(frame => !frame.clear));
+    for (const frame of frames) {
+        assert.deepEqual(Object.keys(frame).sort(), ['clear', 'field', 'splats']);
+        assert.equal(frame.field.regime, 'turbulence');
+        assert.deepEqual(frame.field.primitives, []);
+        assert.ok(frame.field.margin > 0 && frame.field.margin < 0.5);
+        assert.ok(frame.field.modes.length > 0 && frame.field.modes.length <= 20);
+        for (const m of frame.field.modes) {
+            assert.deepEqual(Object.keys(m).sort(), ['ai', 'ar', 'kx', 'ky']);
+            assert.ok(Object.values(m).every(Number.isFinite));
+        }
+    }
+});
+
+test('choosing Turbulence, or leaving it, restarts once and clears', () => {
+    for (const [from, to] of [['random-cycle', 'turbulence'], ['turbulence', 'twin-vortex-orbit'], ['turbulence', 'blank-start']]) {
+        const controller = started({ flow_pattern: from, initial_seed: 'dusk' });
+        run(controller, 5);
+        assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: to })), { reset: true }, `${from} -> ${to}`);
+        const frames = run(controller, 2);
+        assert.equal(frames[0].clear, true);
+        assert.ok(frames.slice(1).every(frame => !frame.clear));
+        assert.equal(frames[1].field.regime, to === 'turbulence' ? 'turbulence' : undefined);
+    }
+});
+
+test('the same seed replays the Turbulence forcing; different seeds diverge', () => {
+    assert.deepEqual(run(started(TURBULENCE), 20), run(started(TURBULENCE), 20));
+    const a = run(started(TURBULENCE), 5).pop().field;
+    const b = run(started({ flow_pattern: 'turbulence', initial_seed: 'dawn' }), 5).pop().field;
+    assert.ok(Math.abs(correlation(sampleGrid(a), sampleGrid(b))) < 0.5);
+    const fresh = [0.11, 0.62];
+    const first = run(started({ flow_pattern: 'turbulence' }, { entropy: () => fresh.shift() }), 5);
+    const second = run(started({ flow_pattern: 'turbulence' }, { entropy: () => 0.93 }), 5);
+    assert.notDeepEqual(first, second);
+});
+
+test('the Turbulence forcing depends on field time only, not on the frame rate', () => {
+    const at = dt => {
+        const controller = started(TURBULENCE);
+        return run(controller, 30, dt).pop().field.modes;
+    };
+    const reference = at(1 / 120);
+    for (const dt of [1 / 60, 1 / 30, 0.1]) {
+        const modes = at(dt);
+        modes.forEach((m, i) => {
+            assert.ok(Math.abs(m.ar - reference[i].ar) < 1e-6 && Math.abs(m.ai - reference[i].ai) < 1e-6, `dt ${dt}`);
+        });
+    }
+});
+
+test('the Turbulence forcing holds its RMS strength, at one length scale', () => {
+    const controller = started(TURBULENCE);
+    let sum = 0;
+    let count = 0;
+    for (let s = 0; s < 600; s += 1) {
+        const field = run(controller, 1, 0.1).pop().field;
+        sum += interiorMeanSquare(field);
+        count++;
+        for (const m of field.modes) {
+            const k = Math.hypot(m.kx, m.ky);
+            assert.ok(k > 2.1 && k < 2.9, `wavenumber ${k.toFixed(2)} cycles per shorter side`);
+        }
+    }
+    const rms = Math.sqrt(sum / count);
+    assert.ok(rms > 0.8 * TURBULENCE_RMS && rms < 1.2 * TURBULENCE_RMS, `RMS forcing ${rms.toFixed(0)} texels/s^2`);
+});
+
+test('the Turbulence forcing decorrelates over a few seconds and never loops', () => {
+    const controller = started(TURBULENCE);
+    const samples = [];   // every 0.5 s over 15 minutes
+    for (let i = 0; i < 1800; i++) samples.push(sampleGrid(run(controller, 0.5, 0.1).pop().field));
+    const meanCorrelation = lag => {
+        let sum = 0;
+        for (let i = 0; i + lag < samples.length; i++) sum += correlation(samples[i], samples[i + lag]);
+        return sum / (samples.length - lag);
+    };
+    const short = meanCorrelation(1);
+    const long = meanCorrelation(16);
+    assert.ok(short > 0.6, `0.5 s apart: correlation ${short.toFixed(2)}`);
+    assert.ok(Math.abs(long) < 0.2, `8 s apart: correlation ${long.toFixed(2)}`);
+    for (let i = 1; i < samples.length; i++)
+        assert.ok(relativeDistance(samples[i], samples[i - 1]) > 0.01, 'keeps changing');
+    // No loop with any period from 20 s to 5 minutes.
+    for (let lag = 40; lag <= 600; lag += 4) {
+        let sum = 0;
+        for (let i = 0; i + lag < samples.length; i++) sum += relativeDistance(samples[i], samples[i + lag]);
+        const mean = sum / (samples.length - lag);
+        assert.ok(mean > 0.5, `repeats every ${lag / 2} s (mean distance ${mean.toFixed(3)})`);
+    }
+});
+
+test('Turbulence differs from every cyclic preset', () => {
+    for (const seed of ['dusk', 'dawn']) {
+        for (const t of [5, 60]) {
+            const turbulent = snapshot('turbulence', t, seed);
+            for (const preset of PRESETS)
+                assert.ok(Math.abs(correlation(turbulent, snapshot(preset, t, seed))) < 0.8, `${preset} (seed ${seed}, t ${t})`);
+        }
+    }
+});
+
+test('the Turbulence forcing reaches the whole interior and calms toward every wall, in landscape and portrait', () => {
+    for (const aspect of [1.6, 0.5625]) {
+        const controller = started(TURBULENCE);
+        controller.setAspect(aspect);
+        const dims = dimsOf(aspect);
+        const n = 10;
+        const peak = new Array(n * n).fill(0);
+        let interior = 0;
+        let wall = 0;
+        let band = 0;
+        let bandSquare = 0;
+        let bandCount = 0;
+        let innerSquare = 0;
+        let innerCount = 0;
+        for (let s = 0; s < 120; s += 2) {
+            const field = run(controller, 2, 0.1).pop().field;
+            for (let j = 0; j < n; j++)
+                for (let i = 0; i < n; i++) {
+                    const u = 0.12 + 0.76 * (i + 0.5) / n;
+                    const v = 0.12 + 0.76 * (j + 0.5) / n;
+                    const f = Math.hypot(...forcing(field, u, v, aspect));
+                    peak[j * n + i] = Math.max(peak[j * n + i], f);
+                    interior = Math.max(interior, f);
+                    if (u > 0.2 / dims[0] && u < 1 - 0.2 / dims[0] && v > 0.2 / dims[1] && v < 1 - 0.2 / dims[1]) {
+                        innerSquare += f * f;
+                        innerCount++;
+                    }
+                }
+            for (let k = 0; k <= 40; k++) {
+                const q = k / 40;
+                const nearU = 0.004 / dims[0];
+                const nearV = 0.004 / dims[1];
+                for (const [u, v] of [[q, nearV], [q, 1 - nearV], [nearU, q], [1 - nearU, q]])
+                    wall = Math.max(wall, Math.hypot(...forcing(field, u, v, aspect)));
+                // Inside Turbulence's wider 0.2 envelope band.
+                for (const d of [0.03, 0.07, 0.1, 0.13, 0.17])
+                    for (const [u, v] of [[q, d / dims[1]], [q, 1 - d / dims[1]], [d / dims[0], q], [1 - d / dims[0], q]]) {
+                        const f = Math.hypot(...forcing(field, u, v, aspect));
+                        band = Math.max(band, f);
+                        bandSquare += f * f;
+                        bandCount++;
+                    }
+            }
+        }
+        assert.ok(Math.min(...peak) > 200, `aspect ${aspect}: weakest point peaks at ${Math.min(...peak).toFixed(0)}`);
+        assert.ok(wall < 0.01 * interior, `aspect ${aspect}: wall ${wall.toFixed(2)} of ${interior.toFixed(0)}`);
+        // The envelope's gradient adds to a random field that peaks anywhere
+        // now and then, so the band's rare peaks may pass the interior's
+        // slightly (about 1.1x over two minutes); on average it is clearly
+        // calmer, with no jet along any wall.
+        assert.ok(band < 1.25 * interior, `aspect ${aspect}: band ${band.toFixed(0)}, interior ${interior.toFixed(0)}`);
+        const ratio = Math.sqrt((bandSquare / bandCount) / (innerSquare / innerCount));
+        assert.ok(ratio < 0.8, `aspect ${aspect}: band RMS ${ratio.toFixed(2)} of the interior's`);
+    }
+});
+
+test('Turbulence keeps sparse soft dye drops with no push, and the pointer stirs as in every pattern', () => {
+    const controller = started(TURBULENCE);
+    const frames = run(controller, 60);
+    const drops = autoSplats(frames);
+    assert.ok(drops.length > 0 && drops.every(splat => splat.source === 'drop' && splat.dx === 0 && splat.dy === 0));
+    const starts = dropsOf(frames, 1 / 60).length;
+    assert.ok(starts > 40 && starts < 75, `${starts} drops in a minute`);
+    stroke(controller, [[0.4, 0.5], [0.42, 0.5]], true);
+    const pointer = pointerSplats(run(controller, 0.1));
+    assert.ok(pointer.length === 1 && pointer[0].dx > 0 && pointer[0].dye > 0);
+});
+
+test('Flow Vitality 0 stops the Turbulence forcing and drops while the pointer still stirs; more vitality forces harder and faster', () => {
+    const still = started(Object.assign({ flow_vitality: 0 }, TURBULENCE));
+    const frames = run(still, 30);
+    assert.ok(frames.every(frame => frame.field.regime === 'turbulence' && frame.field.modes.length === 0));
+    assert.equal(autoSplats(frames).length, 0);
+    stroke(still, [[0.4, 0.5], [0.42, 0.5]]);
+    assert.equal(pointerSplats(run(still, 0.1)).length, 1);
+
+    const measure = vitality => {
+        const controller = started(Object.assign({}, TURBULENCE, { flow_vitality: vitality }));
+        const frames = run(controller, 240, 0.05);
+        const fields = frames.filter((_, i) => i % 10 === 0).map(frame => frame.field);
+        const energy = Math.sqrt(fields.reduce((sum, field) => sum + interiorMeanSquare(field), 0) / fields.length);
+        const grids = fields.map(field => sampleGrid(field));
+        let change = 0;
+        for (let i = 1; i < grids.length; i++) change += 1 - correlation(grids[i], grids[i - 1]);
+        const dye = autoSplats(frames).reduce((sum, splat) => sum + splat.dye, 0);
+        return { energy, change, dye };
+    };
+    const low = measure(20);
+    const mid = measure(45);
+    const high = measure(90);
+    assert.ok(low.energy < mid.energy && mid.energy < high.energy, 'strength');
+    assert.ok(low.change < mid.change && mid.change < high.change, 'tempo');
+    assert.ok(high.dye < 1.2 * mid.dye, 'dye does not wash out the screen');
+});
+
+test('Turbulence freezes under pause and carries on through context recovery and Power Mode changes', () => {
+    const reference = started(TURBULENCE);
+    const expected = run(reference, 10);
+
+    const paused = started(TURBULENCE);
+    const before = run(paused, 5);
+    paused.setPaused(true);
+    assert.ok(run(paused, 10).every(frame => frame.splats.length === 0 && !frame.clear));
+    paused.setPaused(false);
+    assert.deepEqual(before.concat(run(paused, 5)), expected);
+
+    const lost = started(TURBULENCE);
+    run(lost, 5);
+    lost.setContextLost(true);
+    run(lost, 3);
+    assert.equal(lost.contextRestored(), true);
+    const restored = lost.step(1 / 60);
+    assert.equal(restored.clear, true);
+    assert.deepEqual(restored.field, expected[300].field, 'the forcing continues, it does not restart');
+    assert.equal(lost.getState().preset, 'turbulence');
+
+    const switched = started(TURBULENCE);
+    run(switched, 5);
+    assert.deepEqual(switched.applyUserProperties(props({ power_mode: 'eco' })), { reset: false });
+    assert.deepEqual(run(switched, 5), expected.slice(300));
+});
+
+test('Turbulence drops carry twice the preset dye, placed and timed exactly as in the presets', () => {
+    // Filaments read darker than the presets' smooth dye; twice the dye
+    // levels the on-screen brightness (habit-visible look, measured in the
+    // browser). Placement, size, hue and timing draw the same numbers.
+    const turbulent = dropsOf(run(started(TURBULENCE), 30), 1 / 60);
+    const preset = dropsOf(run(started({ flow_pattern: 'twin-vortex-orbit', initial_seed: 'dusk' }), 30), 1 / 60);
+    assert.ok(turbulent.length > 10);
+    assert.equal(turbulent.length, preset.length);
+    turbulent.forEach((drop, i) => {
+        const twin = preset[i];
+        assert.deepEqual([drop.x, drop.y, drop.sigma, drop.hue, drop.first, drop.last],
+            [twin.x, twin.y, twin.sigma, twin.hue, twin.first, twin.last]);
+        assert.ok(Math.abs(drop.total - 2 * twin.total) < 1e-12, `drop ${i}: ${drop.total} vs ${twin.total}`);
+    });
 });

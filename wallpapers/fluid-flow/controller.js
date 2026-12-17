@@ -73,6 +73,14 @@
  *               where W = sin(pi X) sin(pi Y) keeps cell modes calm at walls.
  *               Vitality, the Blank Start wake and Random Cycle crossfade
  *               weights are already folded into the amplitudes.
+ *               In the Turbulence pattern the field instead carries
+ *               regime: 'turbulence', no primitives and modes, at most 20
+ *               { kx, ky, ar, ai } (none when the field is off), with
+ *                   psi = sum ar cos(2 pi k.p) - ai sin(2 pi k.p)
+ *               (k in cycles per shorter-axis unit, no cell window) under
+ *               the same envelope and curl. The regime also asks the
+ *               solver for forced-dissipative dynamics: low linear drag,
+ *               explicit viscosity, no vorticity confinement.
  *       splats  { source: 'pointer' | 'drop', x, y, dx, dy, dye, hue, sigma }:
  *               a velocity impulse (dx, dy) and an amount of dye with its
  *               gradient coordinate hue (0..1), in a gaussian
@@ -81,7 +89,8 @@
  *   getState() -> { settings, seed, preset, nextPreset, dormant, profile,
  *                   hostFps, effectiveFps, paused, hostPaused,
  *                   documentHidden, contextLost }
- *       preset is the cyclic preset now running (null in Blank Start) and
+ *       preset is the pattern now running ('turbulence' in Turbulence, null
+ *       in Blank Start) and
  *       nextPreset the one a Random Cycle rotation is fading in, if any.
  *       profile is a copy of the active Power Mode budgets (POWER_PROFILES);
  *       paused is the effective pause state.
@@ -93,6 +102,11 @@
  * Every pseudo-random choice comes from generators seeded by initial_seed (or
  * by a fresh seed when it is empty), so a seed replays the same evolution of
  * both the Driving Field and the drops.
+ *
+ * Turbulence is not one of the cyclic presets: Random Cycle never picks it,
+ * and choosing it restarts like any other pattern change. Its forcing comes
+ * from its own seeded generator and depends only on field time, so a seed
+ * replays it at any frame rate.
  *
  * Structures follow forced two-dimensional flow: Gaussian vortex lobes,
  * Kolmogorov-style shear and Karman-like streets, Taylor-Green cell modes and
@@ -117,9 +131,13 @@
         'soft-multi-node-drift',
     ];
 
+    // Forced turbulence: a pattern of its own, outside the cyclic presets, so
+    // Random Cycle never rotates into or out of its dynamics.
+    const TURBULENCE_ID = 'turbulence';
+
     const PROPERTY_OPTIONS = {
         color_palette: ['rose-dusk', 'aurora', 'abyssal', 'amber-ember', 'moonlit-silver'],
-        flow_pattern: ['random-cycle', 'blank-start'].concat(PRESETS),
+        flow_pattern: ['random-cycle', 'blank-start'].concat(PRESETS, [TURBULENCE_ID]),
         auto_rotate: ['off', '10m', '30m'],
         mouse_mode: ['hover-drag', 'drag-only', 'off'],
         power_mode: ['eco', 'balanced', 'high'],
@@ -180,6 +198,33 @@
         drag: { force: 6500, dye: 2.45, maxDye: 0.0875, radius: 0.28 },
         maxJump: 0.15,           // a longer hop (pointer re-entering) is not a stroke
         maxQueued: 8,
+    };
+    // Turbulence forcing at the default vitality, validated by habit on the
+    // Turbulence Lab prototype: band-limited stochastic forcing of `modes`
+    // Fourier stream-function modes at about `wavenumber` cycles per shorter
+    // side (x 0.85..1.15, directions spread over a half circle), whose complex
+    // amplitudes follow independent Ornstein-Uhlenbeck processes with
+    // correlation time `memory` field-seconds. The processes advance on a fixed
+    // grid of `knot` field-seconds and are interpolated between knots, so the
+    // forcing depends only on field time, not on the frame rate.
+    const TURBULENCE = {
+        modes: 20,
+        wavenumber: 2.5,
+        spread: 0.15,
+        force: 900,              // RMS forcing, texels/s^2
+        memory: 1.5,             // OU correlation time, field-seconds
+        knot: 0.05,              // OU update interval, field-seconds
+        // Boundary envelope width, shorter-axis units. Fourier psi does not
+        // vanish at the walls, so the envelope's own gradient forces a band
+        // along them; at the presets' 0.12 that band peaked above the
+        // interior (wall jets), at 0.2 it stays about as strong as the
+        // interior at peak and two thirds of it in RMS.
+        margin: 0.2,
+        // Drop peak gain. Turbulence tears drops into thin filaments that
+        // read about 2.5x darker than the presets' dye on screen; twice the
+        // dye brings its mean brightness level with them (Silk Dye's
+        // exposure and bloom are nonlinear: 3x overshoots).
+        dye: 2,
     };
     const WAKE_SECONDS = 8;      // Blank Start ramps the field and drops up over this time
     const FADE_SECONDS = 45;     // a Random Cycle rotation crossfades over this time
@@ -443,6 +488,7 @@
         let dropNext;       // drop-rate time until the next one
         let recent;         // the last few drop centres, kept apart from new ones
         let hueBase;
+        let turbulence;     // the Turbulence forcing processes, or null
         let lastPointer = null;
         let hostFps = null;      // the host's global frame-rate cap, or null
         let lastTickMs = null;   // timestamp of the last tick()-stepped frame
@@ -473,9 +519,16 @@
             recent = [];
             hueBase = rng();
             background = nodeSet(rng, [[1, 1, 0.8, RATIO.sqrt3], [2, 0, 0.6, RATIO.e], [1, 0, 0.7, RATIO.p]]);
+            turbulence = null;
             dormant = settings.flow_pattern === 'blank-start';
             if (dormant) {
                 flow = null;
+                return;
+            }
+            if (settings.flow_pattern === TURBULENCE_ID) {
+                // Its own generator, so the other patterns' draws are untouched.
+                turbulence = newTurbulence(seededRandom(hashSeed(seed) ^ 0x85EBCA6B));
+                flow = { preset: TURBULENCE_ID, primitives: null };
                 return;
             }
             let preset = settings.flow_pattern;
@@ -493,6 +546,56 @@
             ux /= length;
             uy /= length;
             flow = { preset: null, primitives: sparkBuilder(rng, (x - 0.5) * W, (y - 0.5) * H, ux, uy, W, H, fieldTime) };
+        }
+
+        // ---- Turbulence forcing ----
+
+        // Each mode's amplitude is a unit complex OU process (each part of
+        // variance 1/2, stationary from the start), held at knots n and n + 1
+        // of the knot grid.
+        function newTurbulence (random) {
+            const normal = () => {
+                let u = 0;
+                while (u === 0) u = random();
+                return Math.sqrt(-2 * Math.log(u)) * Math.cos(TWO_PI * random());
+            };
+            const decay = Math.exp(-TURBULENCE.knot / TURBULENCE.memory);
+            const kick = Math.sqrt((1 - decay * decay) / 2);
+            const next = z => [decay * z[0] + kick * normal(), decay * z[1] + kick * normal()];
+            const modes = [];
+            for (let j = 0; j < TURBULENCE.modes; j++) {
+                const angle = Math.PI * (j + random()) / TURBULENCE.modes;
+                const k = TURBULENCE.wavenumber * (1 + TURBULENCE.spread * (2 * random() - 1));
+                const from = [normal() * Math.SQRT1_2, normal() * Math.SQRT1_2];
+                modes.push({ kx: k * Math.cos(angle), ky: k * Math.sin(angle), from, to: next(from) });
+            }
+            return { modes, knot: 0, next };
+        }
+
+        // Advances the processes to fieldTime and returns the forcing modes,
+        // { kx, ky, ar, ai } in cycles per shorter-axis unit, at RMS forcing
+        // TURBULENCE.force x energy (none at energy 0).
+        function turbulenceModes (e) {
+            const state = turbulence;
+            while (fieldTime >= (state.knot + 1) * TURBULENCE.knot) {
+                state.knot++;
+                state.modes.forEach(m => {
+                    m.from = m.to;
+                    m.to = state.next(m.from);
+                });
+            }
+            if (!(e > 0)) return [];
+            const s = clamp01(fieldTime / TURBULENCE.knot - state.knot);
+            // A mode's force is 2 pi |k| |a|, so this per-mode psi scale gives
+            // the sum of the modes the RMS forcing TURBULENCE.force.
+            const scale = TURBULENCE.force * e /
+                (TWO_PI * TURBULENCE.wavenumber * Math.sqrt(TURBULENCE.modes / 2));
+            return state.modes.map(m => ({
+                kx: m.kx,
+                ky: m.ky,
+                ar: scale * (m.from[0] + s * (m.to[0] - m.from[0])),
+                ai: scale * (m.from[1] + s * (m.to[1] - m.from[1])),
+            }));
         }
 
         // ---- Dye Replenishment ----
@@ -517,7 +620,7 @@
                 x: best[0] / W + 0.5,
                 y: best[1] / H + 0.5,
                 sigma: DROPS.sigma * (0.8 + 0.4 * dropRng()),
-                peak: DROPS.peak * (0.75 + 0.5 * dropRng()),
+                peak: DROPS.peak * (turbulence ? TURBULENCE.dye : 1) * (0.75 + 0.5 * dropRng()),
                 hue: fold(hueBase + 0.45 * (dropRng() - 0.5)),
                 age: 0,
             });
@@ -655,6 +758,11 @@
             rotate(dt);
             const awake = smoothstep(0, WAKE_SECONDS, wake);
             const e = energy();
+            if (turbulence) {
+                const modes = turbulenceModes(e);
+                replenish(splats, dt, e > 0 ? DROPS.rate * smoothstep(0, 0.25, e) : 0);
+                return { clear, field: { margin: TURBULENCE.margin, primitives: [], regime: TURBULENCE_ID, modes }, splats };
+            }
             let primitives = [];
             if (flow && awake > 0 && e > 0) {
                 primitives = drivingPrimitives(e * awake);
