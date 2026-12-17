@@ -50,7 +50,10 @@ SOFTWARE.
 //                   with no dye skips the high-resolution dye pass
 //   step(dt, field) advance the fluid by dt seconds under the controller's
 //                   Driving Field descriptor ({ margin, primitives }; see
-//                   controller.js); a missing or empty field adds no force
+//                   controller.js); a missing or empty field adds no force.
+//                   A field with regime 'turbulence' instead stirs with its
+//                   Fourier modes under the forced-dissipative dynamics
+//                   (TURBULENCE below); curl is not updated in that regime
 //   fields          read-only views { velocity, curl, dye, dithering } for renderers
 //   dispose()
 
@@ -73,6 +76,19 @@ SOFTWARE.
     };
     const MAX_SPLATS = 8;
     const MAX_PRIMITIVES = 24;
+    const MAX_MODES = 24;
+    // The Turbulence regime's forced-dissipative dynamics, validated by habit
+    // on the Turbulence Lab prototype: weak linear drag (large-scale
+    // friction) and explicit viscosity (small scales) instead of the strong
+    // uniform drag, no vorticity confinement, a fully warm-started and
+    // longer pressure solve (1.5 x the Power Mode iterations: 30 in High)
+    // and MacCormack velocity advection.
+    const TURBULENCE = {
+        VELOCITY_DISSIPATION: 0.12,
+        VISCOSITY: 1.5,          // texels^2 / s
+        PRESSURE: 1.0,
+        PRESSURE_SCALE: 1.5,
+    };
     // RGBA16F dye stops decaying once a step's relative decay, dissipation x
     // dt, falls below half an fp16 ULP (2^-11): every value would round back
     // to itself and freeze into bands. Dye dissipation never goes below 0.08,
@@ -394,8 +410,120 @@ SOFTWARE.
         const shapes = new Float32Array(maxPrimitives * 4);
         const waves = new Float32Array(maxPrimitives * 4);
 
+        // ---- the Turbulence regime ----
+
+        // One vec4 uniform per mode, within what this GPU allows.
+        const maxModes = Math.max(1, Math.min(MAX_MODES, uniformVectors - 8));
+
+        // Stochastic forcing: velocity += curl(E * psi) * dt with psi the sum
+        // of the controller's Fourier modes, ar cos(2 pi k.p) - ai sin(2 pi k.p),
+        // under the same envelope and central-difference curl as the Driving
+        // Field pass.
+        const turbulenceForceProgram = gpu.program(vertex, fragment(`
+            precision highp float;
+            precision highp sampler2D;
+
+            varying vec2 vUv;
+            uniform sampler2D uVelocity;
+            uniform vec2 dims;
+            uniform float margin;
+            uniform float dt;
+            uniform int count;
+            uniform vec4 modes[${maxModes}];
+
+            const float TWO_PI = 6.28318531;
+
+            float edge (float d) {
+                float t = clamp(d / margin, 0.0, 1.0);
+                return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+            }
+
+            float psiAt (vec2 uv) {
+                vec2 p = (uv - 0.5) * dims;
+                float total = 0.0;
+                for (int i = 0; i < ${maxModes}; i++) {
+                    if (i >= count) break;
+                    vec4 m = modes[i];
+                    float phase = TWO_PI * dot(m.xy, p);
+                    total += m.z * cos(phase) - m.w * sin(phase);
+                }
+                vec2 wall = min(uv, 1.0 - uv) * dims;
+                return total * edge(wall.x) * edge(wall.y);
+            }
+
+            void main () {
+                const float eps = 1.0 / 256.0;
+                vec2 ex = vec2(eps / dims.x, 0.0);
+                vec2 ey = vec2(0.0, eps / dims.y);
+                float dpdx = (psiAt(vUv + ex) - psiAt(vUv - ex)) / (2.0 * eps);
+                float dpdy = (psiAt(vUv + ey) - psiAt(vUv - ey)) / (2.0 * eps);
+                vec2 velocity = texture2D(uVelocity, vUv).xy;
+                velocity += vec2(dpdy, -dpdx) * dt;
+                velocity = min(max(velocity, -1000.0), 1000.0);
+                gl_FragColor = vec4(velocity, 0.0, 1.0);
+            }
+        `));
+
+        // Explicit viscosity, one forward-Euler substep:
+        // u += k lap u with k = nu dt / substeps (texel units, k <= 0.2).
+        const viscosityProgram = gpu.program(vertex, fragment(`
+            precision highp float;
+            precision highp sampler2D;
+
+            varying vec2 vUv;
+            varying vec2 vL;
+            varying vec2 vR;
+            varying vec2 vT;
+            varying vec2 vB;
+            uniform sampler2D uVelocity;
+            uniform float k;
+
+            void main () {
+                vec2 C = texture2D(uVelocity, vUv).xy;
+                vec2 L = texture2D(uVelocity, vL).xy;
+                vec2 R = texture2D(uVelocity, vR).xy;
+                vec2 T = texture2D(uVelocity, vT).xy;
+                vec2 B = texture2D(uVelocity, vB).xy;
+                gl_FragColor = vec4(C + k * (L + R + T + B - 4.0 * C), 0.0, 1.0);
+            }
+        `));
+
+        // MacCormack correction of a semi-Lagrangian step (Selle et al.
+        // 2008): forward + (source - back) / 2, clamped to the source texels
+        // round the back-traced point so it adds no new extrema.
+        const macCormackProgram = gpu.program(vertex, fragment(`
+            precision highp float;
+            precision highp sampler2D;
+
+            varying vec2 vUv;
+            uniform sampler2D uVelocity;
+            uniform sampler2D uSource;
+            uniform sampler2D uForward;
+            uniform sampler2D uBack;
+            uniform vec2 texelSize;
+            uniform vec2 sourceTexelSize;
+            uniform float dt;
+            uniform float dissipation;
+
+            void main () {
+                vec2 coord = vUv - dt * texture2D(uVelocity, vUv).xy * texelSize;
+                vec4 forward = texture2D(uForward, vUv);
+                vec4 result = forward + 0.5 * (texture2D(uSource, vUv) - texture2D(uBack, vUv));
+                vec2 st = coord / sourceTexelSize - 0.5;
+                vec2 i = floor(st);
+                vec4 a = texture2D(uSource, (i + vec2(0.5, 0.5)) * sourceTexelSize);
+                vec4 b = texture2D(uSource, (i + vec2(1.5, 0.5)) * sourceTexelSize);
+                vec4 c = texture2D(uSource, (i + vec2(0.5, 1.5)) * sourceTexelSize);
+                vec4 d = texture2D(uSource, (i + vec2(1.5, 1.5)) * sourceTexelSize);
+                result = clamp(result, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
+                gl_FragColor = result / (1.0 + dissipation * dt);
+            }
+        `));
+        const modeValues = new Float32Array(maxModes * 4);
+
         const programs = [clearProgram, splatProgram, advectionProgram, divergenceProgram,
-            curlProgram, vorticityProgram, pressureProgram, gradientSubtractProgram, forceProgram];
+            curlProgram, vorticityProgram, pressureProgram, gradientSubtractProgram, forceProgram,
+            turbulenceForceProgram, viscosityProgram, macCormackProgram];
 
         const dithering = gpu.createTextureAsync('LDR_LLL1_0.png');
 
@@ -404,6 +532,15 @@ SOFTWARE.
         let divergence;
         let curl;
         let pressure;
+        let scratch = {};   // MacCormack intermediates, made on first use
+
+        function scratchLike (name, target, format) {
+            const held = scratch[name];
+            if (held && held.width === target.width && held.height === target.height) return held;
+            if (held) held.dispose();
+            scratch[name] = gpu.createFBO(target.width, target.height, format, gpu.linear);
+            return scratch[name];
+        }
 
         function resize () {
             const simRes = gpu.getResolution(simResolution);
@@ -522,7 +659,124 @@ SOFTWARE.
             velocity.swap();
         }
 
+        // The Turbulence forcing pass, in place on the velocity like drive().
+        function stir (field, dt) {
+            const modes = field.modes;
+            if (!modes || !modes.length || !(dt > 0)) return;
+            const count = Math.min(modes.length, maxModes);
+            modeValues.fill(0);
+            for (let i = 0; i < count; i++)
+                modeValues.set([modes[i].kx, modes[i].ky, modes[i].ar, modes[i].ai], i * 4);
+            const shorter = Math.min(velocity.width, velocity.height);
+            turbulenceForceProgram.bind();
+            gl.uniform1i(turbulenceForceProgram.uniforms.uVelocity, velocity.read.attach(0));
+            gl.uniform2f(turbulenceForceProgram.uniforms.dims, velocity.width / shorter, velocity.height / shorter);
+            gl.uniform1f(turbulenceForceProgram.uniforms.margin, Math.max(0.005, field.margin));
+            gl.uniform1f(turbulenceForceProgram.uniforms.dt, dt);
+            gl.uniform1i(turbulenceForceProgram.uniforms.count, count);
+            gl.uniform4fv(turbulenceForceProgram.uniforms.modes, modeValues);
+            gpu.blit(velocity.write);
+            velocity.swap();
+        }
+
+        function diffuse (dt) {
+            if (!(dt > 0)) return;
+            const substeps = Math.max(1, Math.ceil(TURBULENCE.VISCOSITY * dt / 0.2));
+            viscosityProgram.bind();
+            gl.uniform2f(viscosityProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+            gl.uniform1f(viscosityProgram.uniforms.k, TURBULENCE.VISCOSITY * dt / substeps);
+            for (let i = 0; i < substeps; i++) {
+                gl.uniform1i(viscosityProgram.uniforms.uVelocity, velocity.read.attach(0));
+                gpu.blit(velocity.write);
+                velocity.swap();
+            }
+        }
+
+        // One semi-Lagrangian pass of `source` (sized like `like`) through
+        // the current velocity into `out`.
+        function advectInto (out, source, like, dt, dissipation) {
+            advectionProgram.bind();
+            gl.uniform2f(advectionProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+            if (!ext.supportLinearFiltering)
+                gl.uniform2f(advectionProgram.uniforms.dyeTexelSize, like.texelSizeX, like.texelSizeY);
+            gl.uniform1i(advectionProgram.uniforms.uVelocity, velocity.read.attach(0));
+            gl.uniform1i(advectionProgram.uniforms.uSource, source.attach(1));
+            gl.uniform1f(advectionProgram.uniforms.dt, dt);
+            gl.uniform1f(advectionProgram.uniforms.dissipation, dissipation);
+            gpu.blit(out);
+        }
+
+        // MacCormack self-advection of the velocity: a forward and a backward
+        // semi-Lagrangian pass, then the clamped correction. The velocity
+        // read stays unchanged until the final swap.
+        function advectVelocityMacCormack (dt) {
+            const forward = scratchLike('forward', velocity, ext.formatRG);
+            const back = scratchLike('back', velocity, ext.formatRG);
+            advectInto(forward, velocity.read, velocity, dt, 0);
+            advectInto(back, forward, velocity, -dt, 0);
+            macCormackProgram.bind();
+            gl.uniform2f(macCormackProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+            gl.uniform2f(macCormackProgram.uniforms.sourceTexelSize, velocity.texelSizeX, velocity.texelSizeY);
+            gl.uniform1f(macCormackProgram.uniforms.dt, dt);
+            gl.uniform1f(macCormackProgram.uniforms.dissipation, TURBULENCE.VELOCITY_DISSIPATION);
+            gl.uniform1i(macCormackProgram.uniforms.uVelocity, velocity.read.attach(0));
+            gl.uniform1i(macCormackProgram.uniforms.uSource, velocity.read.attach(1));
+            gl.uniform1i(macCormackProgram.uniforms.uForward, forward.attach(2));
+            gl.uniform1i(macCormackProgram.uniforms.uBack, back.attach(3));
+            gpu.blit(velocity.write);
+            velocity.swap();
+        }
+
+        // Projection: divergence, a warm-started Jacobi pressure solve, and
+        // gradient subtraction.
+        function project (warmStart, iterations) {
+            divergenceProgram.bind();
+            gl.uniform2f(divergenceProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+            gl.uniform1i(divergenceProgram.uniforms.uVelocity, velocity.read.attach(0));
+            gpu.blit(divergence);
+
+            clearProgram.bind();
+            gl.uniform1i(clearProgram.uniforms.uTexture, pressure.read.attach(0));
+            gl.uniform1f(clearProgram.uniforms.value, warmStart);
+            gpu.blit(pressure.write);
+            pressure.swap();
+
+            pressureProgram.bind();
+            gl.uniform2f(pressureProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+            gl.uniform1i(pressureProgram.uniforms.uDivergence, divergence.attach(0));
+            for (let i = 0; i < iterations; i++) {
+                gl.uniform1i(pressureProgram.uniforms.uPressure, pressure.read.attach(1));
+                gpu.blit(pressure.write);
+                pressure.swap();
+            }
+
+            gradientSubtractProgram.bind();
+            gl.uniform2f(gradientSubtractProgram.uniforms.texelSize, velocity.texelSizeX, velocity.texelSizeY);
+            gl.uniform1i(gradientSubtractProgram.uniforms.uPressure, pressure.read.attach(0));
+            gl.uniform1i(gradientSubtractProgram.uniforms.uVelocity, velocity.read.attach(1));
+            gpu.blit(velocity.write);
+            velocity.swap();
+        }
+
+        // The forced-dissipative step: the same operator splitting as the
+        // Driving Field step (forces, viscosity, projection, advection), with
+        // no vorticity confinement. Nothing reads the curl field in this
+        // regime, so it is not computed.
+        function turbulentStep (dt, field) {
+            gl.disable(gl.BLEND);
+            stir(field, dt);
+            diffuse(dt);
+            project(TURBULENCE.PRESSURE, Math.round(pressureIterations * TURBULENCE.PRESSURE_SCALE));
+            advectVelocityMacCormack(dt);
+            advectInto(dye.write, dye.read, dye, dt, dyeDissipation(dt));
+            dye.swap();
+        }
+
         function step (dt, field) {
+            if (field && field.regime === 'turbulence') {
+                turbulentStep(dt, field);
+                return;
+            }
             gl.disable(gl.BLEND);
             drive(field, dt);
 
@@ -599,6 +853,8 @@ SOFTWARE.
 
         function dispose () {
             [dye, velocity, divergence, curl, pressure].forEach(target => target && target.dispose());
+            Object.keys(scratch).forEach(name => scratch[name].dispose());
+            scratch = {};
             dithering.dispose();
             programs.forEach(p => p.dispose());
         }

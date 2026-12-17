@@ -2,7 +2,7 @@
   "title": "Fluid Flow",
   "type": "web",
   "file": "index.html",
-  "description": "Stage 2: a calm, self-sustaining GPU fluid on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Five cyclic flow presets with optional timed rotation, or Blank Start ignited by your first pointer stroke; Silk Dye rendering in five palettes with Rose Dusk Pink by default; an optional seed replays an evolution. Runs fully offline.",
+  "description": "Stage 2: a calm, self-sustaining GPU fluid on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Five cyclic flow presets with optional timed rotation, Turbulence driven by random forcing, or Blank Start ignited by your first pointer stroke; Silk Dye rendering in five palettes with Rose Dusk Pink by default; an optional seed replays an evolution. Runs fully offline.",
   "preview": "preview.jpg",
   "general": {
     "properties": {
@@ -31,7 +31,8 @@
           { "label": "Counter-Rotating Vortex Street", "value": "counter-rotating-vortex-street" },
           { "label": "Orbital Ring Current", "value": "orbital-ring-current" },
           { "label": "Gentle Figure-8 Drift", "value": "gentle-figure-8-drift" },
-          { "label": "Soft Multi-Node Drift", "value": "soft-multi-node-drift" }
+          { "label": "Soft Multi-Node Drift", "value": "soft-multi-node-drift" },
+          { "label": "Turbulence", "value": "turbulence" }
         ]
       },
       "initial_seed": {
