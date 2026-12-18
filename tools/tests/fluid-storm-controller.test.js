@@ -175,16 +175,19 @@ test('every manifest default and combo option matches the Fluid Storm controller
     assert.deepEqual(Object.keys(settings).sort(), Object.keys(MANIFEST_PROPERTIES).sort());
 });
 
-test('the manifest declares exactly the six Fluid Storm controls in taxonomy order', () => {
+test('the manifest declares exactly the seven Fluid Storm controls in taxonomy order', () => {
     assert.deepEqual(Object.keys(MANIFEST_PROPERTIES), [
-        'color_palette', 'dye_source', 'initial_seed', 'flow_vitality', 'mouse_mode', 'power_mode',
+        'color_palette', 'dye_source', 'lightning_frequency', 'initial_seed', 'flow_vitality', 'mouse_mode', 'power_mode',
     ]);
     assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].text), [
-        'Color Palette', 'Dye Source', 'Initial Seed', 'Flow Vitality', 'Mouse Interaction', 'Power Mode',
+        'Color Palette', 'Dye Source', 'Lightning Frequency', 'Initial Seed', 'Flow Vitality', 'Mouse Interaction', 'Power Mode',
     ]);
-    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].order), [0, 1, 2, 3, 4, 5]);
+    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].order), [0, 1, 2, 3, 4, 5, 6]);
     assert.deepEqual(PROPERTY_OPTIONS.dye_source, ['soft-drops', 'drops-lightning', 'lightning-only']);
     assert.equal(MANIFEST_PROPERTIES.dye_source.value, 'drops-lightning');
+    const frequency = MANIFEST_PROPERTIES.lightning_frequency;
+    assert.deepEqual([frequency.type, frequency.min, frequency.max, frequency.step, frequency.value], ['slider', 0, 100, 1, 50]);
+    assert.equal(frequency.condition, "dye_source.value != 'soft-drops'");
 });
 
 test('the shared engine modules stay byte-identical to Fluid Flow', () => {
@@ -202,7 +205,7 @@ test('changing initial_seed or dye_source restarts; every other setting updates 
         const controller = createController();
         assert.deepEqual(controller.applyUserProperties(props(change)), { reset: true }, JSON.stringify(change));
     }
-    for (const [name, value] of [['color_palette', 'aurora'], ['flow_vitality', 70], ['mouse_mode', 'off'], ['power_mode', 'eco']]) {
+    for (const [name, value] of [['color_palette', 'aurora'], ['lightning_frequency', 80], ['flow_vitality', 70], ['mouse_mode', 'off'], ['power_mode', 'eco']]) {
         const controller = createController();
         assert.deepEqual(controller.applyUserProperties(props({ [name]: value })), { reset: false }, name);
         assert.equal(controller.getState().settings[name], value, name);
@@ -210,6 +213,11 @@ test('changing initial_seed or dye_source restarts; every other setting updates 
     const controller = createController();
     assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: 'lightning', dye_source: 'unknown', visual_mode: 'silk-dye' })), { reset: false });
     assert.deepEqual(controller.getState().settings, MANIFEST_DEFAULTS);
+    for (const [raw, expected] of [[-20, 0], [150, 100], [33.6, 34], ['70', 70], ['', 50], [null, 50], [true, 50], ['fast', 50]]) {
+        const c = createController();
+        c.applyUserProperties(props({ lightning_frequency: raw }));
+        assert.equal(c.getState().settings.lightning_frequency, expected, JSON.stringify(raw));
+    }
 });
 
 test('the Power Mode profiles match Fluid Flow and host bridge replays buffered deliveries', () => {
@@ -541,41 +549,100 @@ test('Lightning replays every solver command at 20, 30, 60 and 120 Hz, including
     assert.deepEqual(commands(streamAt(120, 12), true), reference);
 });
 
-test('Lightning automatic timing scales with vitality, independently of clicks and step size', () => {
-    function schedule (vitality, dt, click = false, seed = 'dusk') {
-        const c = started({ ...LIGHTNING, initial_seed: seed, flow_vitality: vitality });
-        const events = [];
-        for (let i = 1; i <= Math.round(60 / dt); i++) {
-            if (click && i % 100 === 0) c.click(0.4, 0.7);
-            for (const bolt of c.step(dt).strikes)
-                if (bolt.source === 'auto') events.push({ time: i * dt, bolt });
-        }
-        return events;
+function autoSchedule (settings, dt = 1 / 60, seconds = 60, click = false) {
+    const c = started({ ...LIGHTNING, ...settings });
+    const events = [];
+    for (let i = 1; i <= Math.round(seconds / dt); i++) {
+        if (click && i % 100 === 0) c.click(0.4, 0.7);
+        for (const bolt of c.step(dt).strikes)
+            if (bolt.source === 'auto') events.push({ time: i * dt, bolt });
     }
-    const normal = schedule(45, 1 / 60);
+    return events;
+}
+
+test('Lightning automatic timing follows Lightning Frequency, independently of clicks and step size', () => {
+    const normal = autoSchedule({});
     assert.ok(normal.length > 5);
-    assert.deepEqual(schedule(0, 0.1), []);
-    assert.deepEqual(schedule(45, 1 / 60, true), normal);
-    assert.notDeepEqual(schedule(45, 1 / 60, false, 'storm'), normal);
+    assert.ok(normal[0].time >= 1 && normal[0].time <= 3 + 1 / 60);
+    normal.slice(1).forEach(({ time }, i) => {
+        const gap = time - normal[i].time;
+        assert.ok(gap >= 4 - 1 / 60 && gap <= 9 + 1 / 60, String(gap));
+    });
+    assert.deepEqual(autoSchedule({ lightning_frequency: 0 }, 0.1), []);
+    assert.deepEqual(autoSchedule({}, 1 / 60, 60, true), normal);
+    assert.notDeepEqual(autoSchedule({ initial_seed: 'storm' }), normal);
     for (const rate of [30, 120]) {
-        const replay = schedule(45, 1 / rate);
+        const replay = autoSchedule({}, 1 / rate);
         assert.equal(replay.length, normal.length);
         replay.forEach(({ time, bolt }, i) => {
             assert.deepEqual(bolt, normal[i].bolt);
             assert.ok(Math.abs(time - normal[i].time) <= 1 / 30);
         });
     }
-    const fast = schedule(90, 1 / 60);
+    // The same bolts in the same order, twice as often at 100 and half as often at 25.
+    const fast = autoSchedule({ lightning_frequency: 100 });
     assert.ok(fast.length > normal.length);
     normal.forEach(({ time, bolt }, i) => {
         assert.deepEqual(fast[i].bolt, bolt);
         assert.ok(Math.abs(time / 2 - fast[i].time) < 1 / 60);
     });
+    const slow = autoSchedule({ lightning_frequency: 25 });
+    assert.ok(slow.length < normal.length && slow.length > 0);
+    slow.forEach(({ time, bolt }, i) => {
+        assert.deepEqual(bolt, normal[i].bolt);
+        assert.ok(Math.abs(time / 2 - normal[i].time) < 1 / 60);
+    });
 });
 
-test('a press fires once from the click even at zero vitality, respecting Mouse Interaction', () => {
+test('Lightning Frequency changes only the automatic strike cadence, never the flow', () => {
+    const withoutStrikes = frames => frames.map(({ strikes, ...rest }) => rest);
+    for (const dye_source of ['drops-lightning', 'lightning-only']) {
+        const rare = run(started({ initial_seed: 'dusk', dye_source, lightning_frequency: 10 }), 40);
+        const frequent = run(started({ initial_seed: 'dusk', dye_source, lightning_frequency: 90 }), 40);
+        assert.deepEqual(withoutStrikes(frequent), withoutStrikes(rare), dye_source);
+        assert.ok(strikesOf(frequent).length > 2 * strikesOf(rare).length, dye_source);
+    }
+    // Soft Drops stays lightning-free at any frequency.
+    for (const lightning_frequency of [0, 50, 100])
+        assert.deepEqual(run(started({ ...TURBULENCE, lightning_frequency }), 30), run(started(TURBULENCE), 30));
+});
+
+test('Flow Vitality changes the flow, never the automatic strike cadence', () => {
+    for (const lightning_frequency of [20, 50, 100]) {
+        const events = autoSchedule({ lightning_frequency, flow_vitality: 45 });
+        assert.ok(events.length > 0);
+        for (const flow_vitality of [0, 20, 90, 100])
+            assert.deepEqual(autoSchedule({ lightning_frequency, flow_vitality }), events, `${lightning_frequency}/${flow_vitality}`);
+    }
+    const calm = run(started({ ...LIGHTNING, flow_vitality: 20 }), 10);
+    const lively = run(started({ ...LIGHTNING, flow_vitality: 90 }), 10);
+    assert.notDeepEqual(calm.map(f => f.field), lively.map(f => f.field));
+    assert.deepEqual(strikesOf(calm), strikesOf(lively));
+});
+
+test('Lightning Frequency applies in place, without a restart, a clear or a burst of strikes', () => {
+    const c = started(LIGHTNING);
+    const ref = started(LIGHTNING);
+    const before = run(c, 10);
+    assert.deepEqual(before, run(ref, 10));
+    assert.deepEqual(c.applyUserProperties(props({ lightning_frequency: 0 })), { reset: false });
+    const silent = run(c, 60);
+    assert.deepEqual(strikesOf(silent), []);
+    assert.ok(silent.every(frame => !frame.clear));
+    c.applyUserProperties(props({ lightning_frequency: 100 }));
+    const resumed = run(c, 20);
+    assert.ok(resumed.every(frame => frame.strikes.length <= 1));
+    // The stream picks up where it paused: the next automatic bolts are the ones the
+    // reference would have drawn next, with no catch-up for the silent minute.
+    const expected = strikesOf(run(ref, 60)).filter(bolt => bolt.source === 'auto');
+    const got = strikesOf(resumed).filter(bolt => bolt.source === 'auto');
+    assert.ok(got.length >= 3);
+    assert.deepEqual(got, expected.slice(0, got.length));
+});
+
+test('a press fires once from the click even at zero vitality and frequency, respecting Mouse Interaction', () => {
     for (const mouse_mode of ['hover-drag', 'drag-only', 'off']) {
-        const c = started({ ...LIGHTNING, flow_vitality: 0, mouse_mode });
+        const c = started({ ...LIGHTNING, flow_vitality: 0, lightning_frequency: 0, mouse_mode });
         c.click(0, 1);
         const frame = c.step(0);
         assert.equal(frame.strikes.length, mouse_mode === 'off' ? 0 : 1);
@@ -685,7 +752,7 @@ test('Lightning presents a full flash once even when a host frame spans its enti
         createDoubleFBO: (w, h) => ({ width: w, height: h, read: buffer(w, h), write: buffer(w, h), swap: noop }),
     };
     function firstFlash (fps) {
-        const c = started({ ...LIGHTNING, flow_vitality: 0 });
+        const c = started({ ...LIGHTNING, flow_vitality: 0, lightning_frequency: 0 });
         c.applyGeneralProperties({ fps });
         const solver = window.FluidFlow.solver.create(gpu, c.getState().profile);
         function render (ms) {

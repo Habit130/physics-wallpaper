@@ -2,7 +2,7 @@
   "title": "Fluid Storm",
   "type": "web",
   "file": "index.html",
-  "description": "Forced-dissipative turbulent GPU fluid on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Band-limited stochastic Fourier forcing with selectable dye sources: soft drops, drops with automatic and click-triggered branched lightning discharges, or lightning only; Silk Dye rendering in five palettes; an optional seed replays an evolution. Runs fully offline.",
+  "description": "Forced-dissipative turbulent GPU fluid on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Band-limited stochastic Fourier forcing with selectable dye sources: soft drops, drops with automatic and click-triggered branched lightning discharges, or lightning only, with a Lightning Frequency control that sets the automatic strike cadence independently of Flow Vitality; Silk Dye rendering in five palettes; an optional seed replays an evolution. Runs fully offline.",
   "preview": "preview.jpg",
   "general": {
     "properties": {
@@ -30,14 +30,25 @@
           { "label": "Lightning Only", "value": "lightning-only" }
         ]
       },
-      "initial_seed": {
+      "lightning_frequency": {
         "order": 2,
+        "text": "Lightning Frequency",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 50,
+        "condition": "dye_source.value != 'soft-drops'"
+      },
+      "initial_seed": {
+        "order": 3,
         "text": "Initial Seed",
         "type": "textinput",
         "value": ""
       },
       "flow_vitality": {
-        "order": 3,
+        "order": 4,
         "text": "Flow Vitality",
         "type": "slider",
         "min": 0,
@@ -47,7 +58,7 @@
         "value": 45
       },
       "mouse_mode": {
-        "order": 4,
+        "order": 5,
         "text": "Mouse Interaction",
         "type": "combo",
         "value": "hover-drag",
@@ -58,7 +69,7 @@
         ]
       },
       "power_mode": {
-        "order": 5,
+        "order": 6,
         "text": "Power Mode",
         "type": "combo",
         "value": "balanced",
