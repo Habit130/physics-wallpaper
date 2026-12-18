@@ -185,7 +185,11 @@ SOFTWARE.
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, -1, 1, 1, 1, 1, -1]), gl.STATIC_DRAW);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.STATIC_DRAW);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        function bindQuad () {
+            gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        }
+        bindQuad();
         gl.enableVertexAttribArray(0);
 
         // Draws a full-screen quad into `target` (a framebuffer, or the canvas when null).
@@ -351,6 +355,7 @@ SOFTWARE.
             baseVertexShader,
             compileShader,
             program,
+            bindQuad,
             blit,
             createFBO,
             createDoubleFBO,

@@ -5,7 +5,7 @@
  * Node's built-in test runner. It owns everything that decides what happens to
  * the fluid; the GPU solver only carries out what it returns.
  *
- * Autonomous life has two decoupled parts:
+ * The continuous background has two decoupled parts:
  *   Driving Field       a smooth, divergence-free, full-screen body force (the
  *                       curl of an analytic stream function) that slowly and
  *                       aperiodically evolves; it moves the whole fluid.
@@ -38,6 +38,7 @@
  *   setAspect(aspect)
  *       The simulation's width / height. Fields and drops are laid out in
  *       physical coordinates for it; it never restarts. Default 1.6.
+ *   click(x, y) queues a primary press in Lightning when the mouse is enabled.
  *   pointer({ x, y, down }) or pointer(null)
  *       One pointer sample in texture coordinates (0..1, y up) with the
  *       primary button state, or null when the pointer leaves. The move since
@@ -49,6 +50,9 @@
  *       jittered 60 Hz / 120 Hz callbacks keep their cadence) and no pause
  *       source is active; dt is the time since the last stepped frame,
  *       clamped to 1/30 s, and 0 on the first tick after a gate reset.
+ *       Lightning advances the solver on a fixed 60 Hz grid, returning
+ *       null between grid points and any additional steps in following[].
+ *       A stall contributes at most 0.1 s to its accumulator.
  *   step(dt) -> { clear, field, splats }
  *       Advances simulated time by dt seconds (at most 0.1). While paused it
  *       is a no-op returning an empty field and consuming nothing.
@@ -86,6 +90,10 @@
  *               gradient coordinate hue (0..1), in a gaussian
  *               exp(-|d|^2 / sigma^2) round (x, y), d in shorter-axis units.
  *               Drops never carry velocity.
+ *       strikes Lightning only. Each branched discharge couples dye with a
+ *               one-shot push along the same paths. The sole exception to
+ *               dye-only automatic injection. Each path has a gain and a
+ *               list of [x, y] points in texture coordinates.
  *   getState() -> { settings, seed, preset, nextPreset, dormant, profile,
  *                   hostFps, effectiveFps, paused, hostPaused,
  *                   documentHidden, contextLost }
@@ -134,10 +142,11 @@
     // Forced turbulence: a pattern of its own, outside the cyclic presets, so
     // Random Cycle never rotates into or out of its dynamics.
     const TURBULENCE_ID = 'turbulence';
+    const LIGHTNING_ID = 'lightning';
 
     const PROPERTY_OPTIONS = {
         color_palette: ['rose-dusk', 'aurora', 'abyssal', 'amber-ember', 'moonlit-silver'],
-        flow_pattern: ['random-cycle', 'blank-start'].concat(PRESETS, [TURBULENCE_ID]),
+        flow_pattern: ['random-cycle', 'blank-start'].concat(PRESETS, [TURBULENCE_ID, LIGHTNING_ID]),
         auto_rotate: ['off', '10m', '30m'],
         mouse_mode: ['hover-drag', 'drag-only', 'off'],
         power_mode: ['eco', 'balanced', 'high'],
@@ -232,6 +241,7 @@
     const DEFAULT_VITALITY = DEFAULTS.flow_vitality;
     const MAX_STEP = 0.1;        // longest step taken at once, in seconds
     const TICK_MAX_DT = 1 / 30;  // longest step the pacing gate hands out, in seconds
+    const LIGHTNING_STEP = 1 / 60;
     const TWO_PI = Math.PI * 2;
     const W0 = TWO_PI / 40;      // base angular rate, radians per field-second
     // Incommensurate rate ratios.
@@ -489,6 +499,7 @@
         let recent;         // the last few drop centres, kept apart from new ones
         let hueBase;
         let turbulence;     // the Turbulence forcing processes, or null
+        let lightning;      // independent automatic and click streams, or null
         let lastPointer = null;
         let hostFps = null;      // the host's global frame-rate cap, or null
         let lastTickMs = null;   // timestamp of the last tick()-stepped frame
@@ -520,15 +531,21 @@
             hueBase = rng();
             background = nodeSet(rng, [[1, 1, 0.8, RATIO.sqrt3], [2, 0, 0.6, RATIO.e], [1, 0, 0.7, RATIO.p]]);
             turbulence = null;
+            lightning = null;
             dormant = settings.flow_pattern === 'blank-start';
             if (dormant) {
                 flow = null;
                 return;
             }
-            if (settings.flow_pattern === TURBULENCE_ID) {
+            if (settings.flow_pattern === TURBULENCE_ID || settings.flow_pattern === LIGHTNING_ID) {
                 // Its own generator, so the other patterns' draws are untouched.
                 turbulence = newTurbulence(seededRandom(hashSeed(seed) ^ 0x85EBCA6B));
-                flow = { preset: TURBULENCE_ID, primitives: null };
+                if (settings.flow_pattern === LIGHTNING_ID) {
+                    const auto = seededRandom(hashSeed(seed) ^ 0xC2B2AE35);
+                    const click = seededRandom(hashSeed(seed) ^ 0x27D4EB2F);
+                    lightning = { auto, click, remainder: 0, clock: 0, next: 1 + 2 * auto(), clicks: [] };
+                }
+                flow = { preset: settings.flow_pattern, primitives: null };
                 return;
             }
             let preset = settings.flow_pattern;
@@ -598,6 +615,69 @@
             }));
         }
 
+        // ---- Lightning ----
+
+        // Random midpoint displacement. Offset perpendicular to each segment
+        // in physical units, recursively adding finer kinks. A fixed depth
+        // bounds work and keeps the number of random draws independent of size.
+        function boltPath (a, b, depth, random) {
+            const points = [a];
+            function split (p, q, level) {
+                if (!level) {
+                    points.push(q);
+                    return;
+                }
+                const bend = (random() - 0.5) * 0.62;
+                const mid = [
+                    clamp01((p[0] + q[0]) / 2 - bend * (q[1] - p[1]) * H / W),
+                    clamp01((p[1] + q[1]) / 2 + bend * (q[0] - p[0]) * W / H),
+                ];
+                split(p, mid, level - 1);
+                split(mid, q, level - 1);
+            }
+            split(a, b, depth);
+            return points;
+        }
+
+        function strike (random, origin) {
+            // Aim across the canvas from the origin, including corner clicks.
+            const start = origin || [0.08 + 0.84 * random(), 0.08 + 0.84 * random()];
+            // Cross at least one axis. Let the other vary freely to avoid
+            // concentrating the strikes along the two diagonals.
+            const across = random() < 0.5 ? 0 : 1;
+            const end = start.map((v, i) => {
+                if (i !== across) return 0.06 + 0.88 * random();
+                return v < 0.5 ? 0.84 + 0.12 * random() : 0.04 + 0.12 * random();
+            });
+            const trunk = boltPath(start, end, 6, random);
+            const paths = [{ points: trunk, gain: 1 }];
+            const heading = Math.atan2((end[1] - start[1]) * H, (end[0] - start[0]) * W);
+            const forks = 3 + Math.floor(3 * random());
+            for (let i = 0; i < forks; i++) {
+                const root = trunk[Math.floor(9 + 40 * (i + random()) / forks)];
+                const angle = heading + (i % 2 ? 1 : -1) * (0.55 + 0.8 * random());
+                const length = 0.14 + 0.25 * random();
+                const tip = [clamp01(root[0] + length * Math.cos(angle) / W),
+                    clamp01(root[1] + length * Math.sin(angle) / H)];
+                paths.push({ points: boltPath(root, tip, 4, random), gain: 0.4 + 0.3 * random() });
+            }
+            return { source: origin ? 'click' : 'auto', paths, hue: 0.72 + 0.28 * random(), dye: 0.95, push: 95 };
+        }
+
+        // Absolute deadlines in integrated vitality time. Keep the fractional
+        // overshoot and draw only at events, never per rendered frame.
+        function discharges (dt, e) {
+            const state = lightning;
+            const strikes = state.clicks.map(origin => strike(state.click, origin));
+            state.clicks.length = 0;
+            state.clock += dt * e;
+            if (state.clock >= state.next) {
+                strikes.push(strike(state.auto));
+                state.next += 4 + 5 * state.auto();  // 4..9 s at default vitality
+            }
+            return strikes;
+        }
+
         // ---- Dye Replenishment ----
 
         function spawnDrop () {
@@ -658,6 +738,13 @@
         function pointerSigma (radius) {
             const r = radius / 100;
             return W >= H ? Math.sqrt(r * W / H) : Math.sqrt(r) * H / W;
+        }
+
+        function click (x, y) {
+            if (!lightning || effectivePaused() || settings.mouse_mode === 'off') return;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+            if (lightning.clicks.length < POINTER.maxQueued)
+                lightning.clicks.push([clamp01(x), clamp01(y)]);
         }
 
         function pointer (sample) {
@@ -761,7 +848,9 @@
             if (turbulence) {
                 const modes = turbulenceModes(e);
                 replenish(splats, dt, e > 0 ? DROPS.rate * smoothstep(0, 0.25, e) : 0);
-                return { clear, field: { margin: TURBULENCE.margin, primitives: [], regime: TURBULENCE_ID, modes }, splats };
+                const frame = { clear, field: { margin: TURBULENCE.margin, primitives: [], regime: TURBULENCE_ID, modes }, splats };
+                if (lightning) frame.strikes = discharges(dt, e);
+                return frame;
             }
             let primitives = [];
             if (flow && awake > 0 && e > 0) {
@@ -814,6 +903,7 @@
             if (isPaused && !wasPaused) {
                 lastPointer = null;
                 pending = [];
+                if (lightning) lightning.clicks.length = 0;
             }
             if (!isPaused && wasPaused) resetGate();
             return isPaused;
@@ -891,7 +981,35 @@
         function retimeGate () {
             if (lastTickMs === null) return;
             const fps = effectiveFps();
-            nextTickDue = fps ? lastTickMs + 1000 / fps : null;
+            // An uncapped callback may have accumulated only a fraction of
+            // a Lightning step. Anchor the new cap to the last solver step.
+            const anchor = lightning ? lastTickMs - 1000 * lightning.remainder : lastTickMs;
+            nextTickDue = fps ? anchor + 1000 / fps : null;
+        }
+
+        // Turbulent advection amplifies even tiny frame-time differences.
+        // For Lightning keep the entire simulation on one grid, independent
+        // of display cadence and power caps. Only render the last state.
+        function timedStep (elapsed) {
+            if (!lightning) {
+                const dt = Math.min(TICK_MAX_DT, elapsed);
+                return Object.assign(step(dt), { dt });
+            }
+            if (clearNext) return Object.assign(step(0), { dt: 0 });
+            lightning.remainder += Math.min(MAX_STEP, elapsed);
+            let first = null;
+            // Mirror the pacing gate's 2 ms tolerance so small vsync jitter
+            // does not alternate a missed frame with a double step.
+            while (lightning.remainder + 0.002 >= LIGHTNING_STEP) {
+                lightning.remainder -= LIGHTNING_STEP;
+                const frame = Object.assign(step(LIGHTNING_STEP), { dt: LIGHTNING_STEP });
+                if (!first) first = frame;
+                else {
+                    if (!first.following) first.following = [];
+                    first.following.push(frame);
+                }
+            }
+            return first;
         }
 
         // tick(nowMs) -> { clear, field, splats, dt } stepping, or null when
@@ -912,23 +1030,21 @@
             if (lastTickMs === null || now < lastTickMs) {
                 lastTickMs = now;
                 nextTickDue = interval ? now + interval : null;
-                return Object.assign(step(0), { dt: 0 });
+                return timedStep(0);
             }
             const elapsed = now - lastTickMs;
             if (!interval) {
-                const dt = Math.min(TICK_MAX_DT, elapsed / 1000);
                 lastTickMs = now;
-                return Object.assign(step(dt), { dt });
+                return timedStep(elapsed / 1000);
             }
             if (nextTickDue === null) nextTickDue = lastTickMs + interval;
             const tolerance = Math.max(2, Math.min(4, interval * 0.12));
             if (now < nextTickDue - tolerance) return null;
-            const dt = Math.min(TICK_MAX_DT, elapsed / 1000);
-            const frame = step(dt);
+            const frame = timedStep(elapsed / 1000);
             lastTickMs = now;
             nextTickDue += interval;
             if (nextTickDue <= now - tolerance) nextTickDue = now + interval;
-            return Object.assign(frame, { dt });
+            return frame;
         }
 
         function getState () {
@@ -950,7 +1066,7 @@
 
         restart();
         return { applyUserProperties, applyGeneralProperties, setPaused, setDocumentHidden, setContextLost,
-            contextRestored, setAspect, pointer, step, tick, getState };
+            contextRestored, setAspect, pointer, click, step, tick, getState };
     }
 
     return { createController, PROPERTY_OPTIONS, PRESETS, DEFAULTS, POWER_PROFILES };
