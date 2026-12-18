@@ -1817,3 +1817,60 @@ test('Lightning redraws immediately on ordinary resume even after a paused DPR c
         assert.equal(c.tick(5033.33).following.length, 1);
     }
 });
+
+// Exercise the actual solver's draw scheduling without a browser. Record
+// point draws into the two fields and the canvas. Pixel checks remain manual.
+test('Lightning presents a full flash once even when a host frame spans its entire lifetime', () => {
+    const window = {};
+    require('node:vm').runInNewContext(fs.readFileSync(path.join(PACKAGE, 'solver.js'), 'utf8'), { window });
+    const noop = () => {};
+    const draws = [];
+    let target, color;
+    const gl = {
+        drawingBufferWidth: 480, drawingBufferHeight: 300,
+        bindFramebuffer (_, fbo) { target = fbo; },
+        uniform3fv (_, rgb) { color = rgb[0]; },
+        drawArrays () { draws.push({ target, color }); },
+        getParameter: () => 256, createBuffer: noop, deleteShader: noop, enable: noop, disable: noop,
+        viewport: noop, bindBuffer: noop, bufferData: noop, vertexAttribPointer: noop, blendFunc: noop,
+        uniform1i: noop, uniform1f: noop, uniform2f: noop, uniform4fv: noop,
+    };
+    const buffer = (width, height) => ({ width, height, fbo: width, attach: noop });
+    const gpu = {
+        gl, ext: { supportLinearFiltering: true }, compileShader: noop, createTextureAsync: noop,
+        program: () => ({ bind: noop, uniforms: {} }), bindQuad: noop, blit: noop,
+        getResolution: size => ({ width: size, height: size }),
+        createFBO: buffer,
+        createDoubleFBO: (w, h) => ({ width: w, height: h, read: buffer(w, h), write: buffer(w, h), swap: noop }),
+    };
+    function firstFlash (fps) {
+        const c = started({ ...LIGHTNING, flow_vitality: 0 });
+        c.applyGeneralProperties({ fps });
+        const solver = window.FluidFlow.solver.create(gpu, c.getState().profile);
+        function render (ms) {
+            const frame = c.tick(ms);
+            draws.length = 0;
+            for (const cmd of [frame, ...(frame.following || [])]) {
+                solver.step(cmd.dt, cmd.field);
+                solver.discharge(cmd.strikes);
+            }
+            solver.flash([1, 1, 1]);
+        }
+        render(0);
+        c.click(0.4, 0.3);
+        render(1000 / fps);
+        assert.deepEqual(draws.map(d => d.target), [128, 768, null, null]);
+        const peak = draws[2].color;
+        assert.ok(peak > 0);
+        render(1000 / fps + Math.max(50, 1000 / fps));
+        // At <=5 FPS the second picture is already past the physical pulse.
+        if (fps <= 5) assert.equal(draws.length, 0);
+        else {
+            assert.deepEqual(draws.map(d => d.target), [null, null]);
+            assert.ok(draws[0].color > 0 && draws[0].color < peak);
+        }
+        return peak;
+    }
+    const peak = firstFlash(60);
+    for (const fps of [1, 2, 3, 5, 10, 30]) assert.equal(firstFlash(fps), peak);
+});

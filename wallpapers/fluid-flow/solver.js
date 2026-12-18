@@ -654,6 +654,8 @@ SOFTWARE.
         }
 
         let brush = null;
+        const FLASH_PEAK = 2 / 60;
+        const FLASH_DURATION = 0.26;
         let flashes = [];
 
         function discharge (strikes) {
@@ -662,7 +664,7 @@ SOFTWARE.
                 const points = brushPoints(strike.paths, gl.drawingBufferWidth / gl.drawingBufferHeight);
                 brush.draw(points, velocity.read, 0.016, strike.push, [0, 0, 0]);
                 brush.draw(points, dye.read, 0.0045, 0, [strike.dye, strike.dye * strike.hue, 0]);
-                flashes.push({ points, age: 0 });
+                flashes.push({ points, age: 0, firstDraw: null });
             }
         }
 
@@ -671,7 +673,12 @@ SOFTWARE.
         function flash (tint) {
             if (!flashes.length) return;
             for (const f of flashes) {
-                const light = Math.pow(1 - f.age / 0.26, 2);
+                // Keep the same decay phase at common simulation times.
+                // Hold the peak for two steps, or until first presentation
+                // if an unusually low host cap skipped the entire peak.
+                if (f.firstDraw === null) f.firstDraw = f.age;
+                const fade = f.age === f.firstDraw ? 0 : Math.max(0, f.age - FLASH_PEAK);
+                const light = Math.pow(1 - fade / (FLASH_DURATION - FLASH_PEAK), 2);
                 brush.draw(f.points, null, 0.0018, 0, [light, light, light]);
                 brush.draw(f.points, null, 0.012, 0, tint.map(c => c * light * 0.45));
             }
@@ -868,8 +875,14 @@ SOFTWARE.
         // no vorticity confinement. Nothing reads the curl field in this
         // regime, so it is not computed.
         function turbulentStep (dt, field) {
-            if (flashes.length)
-                flashes = flashes.filter(f => (f.age += dt) < 0.26);
+            // One presentation can span many fixed steps. Never expire an
+            // unseen flash, even when the host presents just once a second.
+            if (flashes.length) {
+                flashes = flashes.filter(f => {
+                    f.age += dt;
+                    return f.firstDraw === null || f.age < FLASH_DURATION;
+                });
+            }
             gl.disable(gl.BLEND);
             stir(field, dt);
             diffuse(dt);
