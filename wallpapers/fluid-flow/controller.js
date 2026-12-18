@@ -18,8 +18,8 @@
  *   applyUserProperties(properties) -> { reset }
  *       Takes Wallpaper Engine's payload ({ name: { value } }, full or partial).
  *       Changing initial_seed or flow_pattern restarts the evolution; every
- *       other setting changes in place, power_mode included. Bad values are
- *       clamped or ignored.
+ *       other setting changes in place, dye_source and power_mode included.
+ *       Bad values are clamped or ignored.
  *   applyGeneralProperties(properties) -> { hostFps, effectiveFps }
  *       Takes the host's general payload. A positive finite fps sets the host
  *       frame-rate cap; 0/false/null clears it; anything else is ignored.
@@ -33,26 +33,21 @@
  *   contextRestored() -> recovered
  *       After a setContextLost(true): clears that source, asks the next
  *       stepped frame to clear the rebuilt GPU fields once, and resets the
- *       pacing gate. Settings, seed, preset and evolution clocks carry on;
- *       an unawakened Blank Start stays dormant. A no-op without a loss.
+ *       pacing gate. Settings, seed, preset and evolution clocks carry on.
+ *       A no-op without a loss.
  *   setAspect(aspect)
  *       The simulation's width / height. Fields and drops are laid out in
  *       physical coordinates for it; it never restarts. Default 1.6.
- *   click(x, y) queues a primary press in Lightning when the mouse is enabled.
  *   pointer({ x, y, down }) or pointer(null)
  *       One pointer sample in texture coordinates (0..1, y up) with the
  *       primary button state, or null when the pointer leaves. The move since
- *       the last sample stirs the fluid as mouse_mode allows, at the next step;
- *       in Blank Start the first such stroke wakes the Driving Field.
+ *       the last sample stirs the fluid as mouse_mode allows, at the next step.
  *   tick(nowMs) -> { clear, field, splats, dt } or null
  *       The page loop's pacing gate. Returns a step only when a frame is due
  *       at nowMs under the effective FPS (with a small vsync tolerance, so
  *       jittered 60 Hz / 120 Hz callbacks keep their cadence) and no pause
  *       source is active; dt is the time since the last stepped frame,
  *       clamped to 1/30 s, and 0 on the first tick after a gate reset.
- *       Lightning advances the solver on a fixed 60 Hz grid, returning
- *       null between grid points and any additional steps in following[].
- *       Allow a capped interval (up to 1 s) plus 0.1 s of delay.
  *   step(dt) -> { clear, field, splats }
  *       Advances simulated time by dt seconds (at most 0.1). While paused it
  *       is a no-op returning an empty field and consuming nothing.
@@ -75,31 +70,18 @@
  *                         f(s) = e s^2 + (1 - 2e) s, X' along the long axis
  *                         (Y when vertical), Y' across it
  *               where W = sin(pi X) sin(pi Y) keeps cell modes calm at walls.
- *               Vitality, the Blank Start wake and Random Cycle crossfade
- *               weights are already folded into the amplitudes.
- *               In the Turbulence pattern the field instead carries
- *               regime: 'turbulence', no primitives and modes, at most 20
- *               { kx, ky, ar, ai } (none when the field is off), with
- *                   psi = sum ar cos(2 pi k.p) - ai sin(2 pi k.p)
- *               (k in cycles per shorter-axis unit, no cell window) under
- *               the same envelope and curl. The regime also asks the
- *               solver for forced-dissipative dynamics: low linear drag,
- *               explicit viscosity, no vorticity confinement.
+ *               Vitality and Random Cycle crossfade weights are already folded
+ *               into the amplitudes.
  *       splats  { source: 'pointer' | 'drop', x, y, dx, dy, dye, hue, sigma }:
  *               a velocity impulse (dx, dy) and an amount of dye with its
  *               gradient coordinate hue (0..1), in a gaussian
  *               exp(-|d|^2 / sigma^2) round (x, y), d in shorter-axis units.
  *               Drops never carry velocity.
- *       strikes Lightning only. Each branched discharge couples dye with a
- *               one-shot push along the same paths. The sole exception to
- *               dye-only automatic injection. Each path has a gain and a
- *               list of [x, y] points in texture coordinates.
- *   getState() -> { settings, seed, preset, nextPreset, dormant, profile,
- *                   hostFps, effectiveFps, paused, hostPaused,
- *                   documentHidden, contextLost }
- *       preset is the pattern now running ('turbulence' in Turbulence, null
- *       in Blank Start) and
- *       nextPreset the one a Random Cycle rotation is fading in, if any.
+ *   getState() -> { settings, seed, preset, nextPreset, profile, hostFps,
+ *                   effectiveFps, paused, hostPaused, documentHidden,
+ *                   contextLost }
+ *       preset is the pattern now running and nextPreset the one a Random Cycle
+ *       rotation is fading in, if any.
  *       profile is a copy of the active Power Mode budgets (POWER_PROFILES);
  *       paused is the effective pause state.
  *
@@ -110,11 +92,6 @@
  * Every pseudo-random choice comes from generators seeded by initial_seed (or
  * by a fresh seed when it is empty), so a seed replays the same evolution of
  * both the Driving Field and the drops.
- *
- * Turbulence is not one of the cyclic presets: Random Cycle never picks it,
- * and choosing it restarts like any other pattern change. Its forcing comes
- * from its own seeded generator and depends only on field time, so a seed
- * replays it at any frame rate.
  *
  * Structures follow forced two-dimensional flow: Gaussian vortex lobes,
  * Kolmogorov-style shear and Karman-like streets, Taylor-Green cell modes and
@@ -139,14 +116,10 @@
         'soft-multi-node-drift',
     ];
 
-    // Forced turbulence: a pattern of its own, outside the cyclic presets, so
-    // Random Cycle never rotates into or out of its dynamics.
-    const TURBULENCE_ID = 'turbulence';
-    const LIGHTNING_ID = 'lightning';
-
     const PROPERTY_OPTIONS = {
         color_palette: ['rose-dusk', 'aurora', 'abyssal', 'amber-ember', 'moonlit-silver'],
-        flow_pattern: ['random-cycle', 'blank-start'].concat(PRESETS, [TURBULENCE_ID, LIGHTNING_ID]),
+        dye_source: ['soft-drops', 'pointer-only'],
+        flow_pattern: ['random-cycle'].concat(PRESETS),
         auto_rotate: ['off', '10m', '30m'],
         mouse_mode: ['hover-drag', 'drag-only', 'off'],
         power_mode: ['eco', 'balanced', 'high'],
@@ -154,6 +127,7 @@
 
     const DEFAULTS = {
         color_palette: 'rose-dusk',
+        dye_source: 'soft-drops',
         flow_pattern: 'random-cycle',
         initial_seed: '',
         flow_vitality: 45,
@@ -208,40 +182,11 @@
         maxJump: 0.15,           // a longer hop (pointer re-entering) is not a stroke
         maxQueued: 8,
     };
-    // Turbulence forcing at the default vitality, validated by habit on the
-    // Turbulence Lab prototype: band-limited stochastic forcing of `modes`
-    // Fourier stream-function modes at about `wavenumber` cycles per shorter
-    // side (x 0.85..1.15, directions spread over a half circle), whose complex
-    // amplitudes follow independent Ornstein-Uhlenbeck processes with
-    // correlation time `memory` field-seconds. The processes advance on a fixed
-    // grid of `knot` field-seconds and are interpolated between knots, so the
-    // forcing depends only on field time, not on the frame rate.
-    const TURBULENCE = {
-        modes: 20,
-        wavenumber: 2.5,
-        spread: 0.15,
-        force: 900,              // RMS forcing, texels/s^2
-        memory: 1.5,             // OU correlation time, field-seconds
-        knot: 0.05,              // OU update interval, field-seconds
-        // Boundary envelope width, shorter-axis units. Fourier psi does not
-        // vanish at the walls, so the envelope's own gradient forces a band
-        // along them; at the presets' 0.12 that band peaked above the
-        // interior (wall jets), at 0.2 it stays about as strong as the
-        // interior at peak and two thirds of it in RMS.
-        margin: 0.2,
-        // Drop peak gain. Turbulence tears drops into thin filaments that
-        // read about 2.5x darker than the presets' dye on screen; twice the
-        // dye brings its mean brightness level with them (Silk Dye's
-        // exposure and bloom are nonlinear: 3x overshoots).
-        dye: 2,
-    };
-    const WAKE_SECONDS = 8;      // Blank Start ramps the field and drops up over this time
     const FADE_SECONDS = 45;     // a Random Cycle rotation crossfades over this time
     const ROTATE_SECONDS = { off: Infinity, '10m': 600, '30m': 1800 };
     const DEFAULT_VITALITY = DEFAULTS.flow_vitality;
     const MAX_STEP = 0.1;        // longest step taken at once, in seconds
     const TICK_MAX_DT = 1 / 30;  // longest step the pacing gate hands out, in seconds
-    const LIGHTNING_STEP = 1 / 60;
     const TWO_PI = Math.PI * 2;
     const W0 = TWO_PI / 40;      // base angular rate, radians per field-second
     // Incommensurate rate ratios.
@@ -428,33 +373,6 @@
         },
     };
 
-    // Blank Start after its first stroke at (sx, sy) heading (ux, uy), in
-    // physical coordinates: a vortex placed so its flow at the spark runs
-    // along the stroke, drifting gently, and a mirrored partner that grows
-    // over the first half minute.
-    function sparkBuilder (rng, sx, sy, ux, uy, W, H, t0) {
-        const turn = sign(rng);
-        const size = 0.22;
-        const offset = size / Math.SQRT2;   // the lobe's fastest radius
-        // A positive lobe turns counter-clockwise (velocity = (dpsi/dy,
-        // -dpsi/dx)), so for turn = 1 its centre sits on the stroke's left.
-        const limX = Math.max(0, W / 2 - 0.3);
-        const limY = Math.max(0, H / 2 - 0.3);
-        const cx0 = Math.min(limX, Math.max(-limX, sx - turn * offset * uy));
-        const cy0 = Math.min(limY, Math.max(-limY, sy + turn * offset * ux));
-        const ph = [rng() * TWO_PI, rng() * TWO_PI, rng() * TWO_PI];
-        return t => {
-            const age = t - t0;
-            const cx = cx0 + 0.08 * (Math.sin(W0 * 0.53 * age + ph[0]) - Math.sin(ph[0]));
-            const cy = cy0 + 0.08 * (Math.sin(W0 * 0.71 * age + ph[1]) - Math.sin(ph[1]));
-            const partner = 0.55 * smoothstep(0, 30, age) * (1 + 0.2 * Math.sin(W0 * RATIO.golden * age + ph[2]));
-            return [
-                gauss(cx, cy, size, turn),
-                gauss(-cx * 0.9, -cy * 0.9, 0.18, -turn * partner),
-            ];
-        };
-    }
-
     // The host value of one property, or undefined if it cannot be used.
     function normalizeSetting (name, raw) {
         if (name === 'flow_vitality') {
@@ -484,13 +402,11 @@
         let seed;
         let fieldTime;      // the Driving Field's clock, sped up by vitality
         let simTime;
-        let flow;           // { preset, primitives(t, W, H) } now driving, or null
+        let flow;           // { preset, primitives(t, W, H) } now driving
         let incoming;       // the flow a rotation is fading in, or null
         let fade;           // seconds into that crossfade
         let sinceRotation;  // seconds the current Random Cycle preset has run
         let background;     // shared cell modes under every flow
-        let dormant;        // Blank Start before its first stroke
-        let wake;           // seconds since Blank Start woke, or Infinity
         let pending;        // pointer splats waiting for the next step
         let clearNext;      // true until the first step after a (re)start
         let drops;          // drops still fading in
@@ -498,8 +414,6 @@
         let dropNext;       // drop-rate time until the next one
         let recent;         // the last few drop centres, kept apart from new ones
         let hueBase;
-        let turbulence;     // the Turbulence forcing processes, or null
-        let lightning;      // independent automatic and click streams, or null
         let lastPointer = null;
         let hostFps = null;      // the host's global frame-rate cap, or null
         let lastTickMs = null;   // timestamp of the last tick()-stepped frame
@@ -520,7 +434,6 @@
             simTime = 0;
             pending = [];
             clearNext = true;
-            wake = Infinity;
             incoming = null;
             fade = 0;
             sinceRotation = 0;
@@ -530,152 +443,10 @@
             recent = [];
             hueBase = rng();
             background = nodeSet(rng, [[1, 1, 0.8, RATIO.sqrt3], [2, 0, 0.6, RATIO.e], [1, 0, 0.7, RATIO.p]]);
-            turbulence = null;
-            lightning = null;
-            dormant = settings.flow_pattern === 'blank-start';
-            if (dormant) {
-                flow = null;
-                return;
-            }
-            if (settings.flow_pattern === TURBULENCE_ID || settings.flow_pattern === LIGHTNING_ID) {
-                // Its own generator, so the other patterns' draws are untouched.
-                turbulence = newTurbulence(seededRandom(hashSeed(seed) ^ 0x85EBCA6B));
-                if (settings.flow_pattern === LIGHTNING_ID) {
-                    const auto = seededRandom(hashSeed(seed) ^ 0xC2B2AE35);
-                    const click = seededRandom(hashSeed(seed) ^ 0x27D4EB2F);
-                    lightning = { auto, click, remainder: 0, clock: 0, next: 1 + 2 * auto(), clicks: [] };
-                }
-                flow = { preset: settings.flow_pattern, primitives: null };
-                return;
-            }
             let preset = settings.flow_pattern;
             if (preset === 'random-cycle')
                 preset = PRESETS[Math.floor(rng() * PRESETS.length)];
             flow = newFlow(preset);
-        }
-
-        function ignite (x, y, dx, dy) {
-            dormant = false;
-            wake = 0;
-            let ux = dx * W;
-            let uy = dy * H;
-            const length = Math.hypot(ux, uy) || 1;
-            ux /= length;
-            uy /= length;
-            flow = { preset: null, primitives: sparkBuilder(rng, (x - 0.5) * W, (y - 0.5) * H, ux, uy, W, H, fieldTime) };
-        }
-
-        // ---- Turbulence forcing ----
-
-        // Each mode's amplitude is a unit complex OU process (each part of
-        // variance 1/2, stationary from the start), held at knots n and n + 1
-        // of the knot grid.
-        function newTurbulence (random) {
-            const normal = () => {
-                let u = 0;
-                while (u === 0) u = random();
-                return Math.sqrt(-2 * Math.log(u)) * Math.cos(TWO_PI * random());
-            };
-            const decay = Math.exp(-TURBULENCE.knot / TURBULENCE.memory);
-            const kick = Math.sqrt((1 - decay * decay) / 2);
-            const next = z => [decay * z[0] + kick * normal(), decay * z[1] + kick * normal()];
-            const modes = [];
-            for (let j = 0; j < TURBULENCE.modes; j++) {
-                const angle = Math.PI * (j + random()) / TURBULENCE.modes;
-                const k = TURBULENCE.wavenumber * (1 + TURBULENCE.spread * (2 * random() - 1));
-                const from = [normal() * Math.SQRT1_2, normal() * Math.SQRT1_2];
-                modes.push({ kx: k * Math.cos(angle), ky: k * Math.sin(angle), from, to: next(from) });
-            }
-            return { modes, knot: 0, next };
-        }
-
-        // Advances the processes to fieldTime and returns the forcing modes,
-        // { kx, ky, ar, ai } in cycles per shorter-axis unit, at RMS forcing
-        // TURBULENCE.force x energy (none at energy 0).
-        function turbulenceModes (e) {
-            const state = turbulence;
-            while (fieldTime >= (state.knot + 1) * TURBULENCE.knot) {
-                state.knot++;
-                state.modes.forEach(m => {
-                    m.from = m.to;
-                    m.to = state.next(m.from);
-                });
-            }
-            if (!(e > 0)) return [];
-            const s = clamp01(fieldTime / TURBULENCE.knot - state.knot);
-            // A mode's force is 2 pi |k| |a|, so this per-mode psi scale gives
-            // the sum of the modes the RMS forcing TURBULENCE.force.
-            const scale = TURBULENCE.force * e /
-                (TWO_PI * TURBULENCE.wavenumber * Math.sqrt(TURBULENCE.modes / 2));
-            return state.modes.map(m => ({
-                kx: m.kx,
-                ky: m.ky,
-                ar: scale * (m.from[0] + s * (m.to[0] - m.from[0])),
-                ai: scale * (m.from[1] + s * (m.to[1] - m.from[1])),
-            }));
-        }
-
-        // ---- Lightning ----
-
-        // Random midpoint displacement. Offset perpendicular to each segment
-        // in physical units, recursively adding finer kinks. A fixed depth
-        // bounds work and keeps the number of random draws independent of size.
-        function boltPath (a, b, depth, random) {
-            const points = [a];
-            function split (p, q, level) {
-                if (!level) {
-                    points.push(q);
-                    return;
-                }
-                const bend = (random() - 0.5) * 0.62;
-                const mid = [
-                    clamp01((p[0] + q[0]) / 2 - bend * (q[1] - p[1]) * H / W),
-                    clamp01((p[1] + q[1]) / 2 + bend * (q[0] - p[0]) * W / H),
-                ];
-                split(p, mid, level - 1);
-                split(mid, q, level - 1);
-            }
-            split(a, b, depth);
-            return points;
-        }
-
-        function strike (random, origin) {
-            // Aim across the canvas from the origin, including corner clicks.
-            const start = origin || [0.08 + 0.84 * random(), 0.08 + 0.84 * random()];
-            // Cross at least one axis. Let the other vary freely to avoid
-            // concentrating the strikes along the two diagonals.
-            const across = random() < 0.5 ? 0 : 1;
-            const end = start.map((v, i) => {
-                if (i !== across) return 0.06 + 0.88 * random();
-                return v < 0.5 ? 0.84 + 0.12 * random() : 0.04 + 0.12 * random();
-            });
-            const trunk = boltPath(start, end, 6, random);
-            const paths = [{ points: trunk, gain: 1 }];
-            const heading = Math.atan2((end[1] - start[1]) * H, (end[0] - start[0]) * W);
-            const forks = 3 + Math.floor(3 * random());
-            for (let i = 0; i < forks; i++) {
-                const root = trunk[Math.floor(9 + 40 * (i + random()) / forks)];
-                const angle = heading + (i % 2 ? 1 : -1) * (0.55 + 0.8 * random());
-                const length = 0.14 + 0.25 * random();
-                const tip = [clamp01(root[0] + length * Math.cos(angle) / W),
-                    clamp01(root[1] + length * Math.sin(angle) / H)];
-                paths.push({ points: boltPath(root, tip, 4, random), gain: 0.4 + 0.3 * random() });
-            }
-            return { source: origin ? 'click' : 'auto', paths, hue: 0.72 + 0.28 * random(), dye: 0.95, push: 95 };
-        }
-
-        // Absolute deadlines in integrated vitality time. Keep the fractional
-        // overshoot and draw only at events, never per rendered frame.
-        function discharges (dt, e) {
-            const state = lightning;
-            const strikes = state.clicks.map(origin => strike(state.click, origin));
-            state.clicks.length = 0;
-            state.clock += dt * e;
-            if (state.clock >= state.next) {
-                strikes.push(strike(state.auto));
-                state.next += 4 + 5 * state.auto();  // 4..9 s at default vitality
-            }
-            return strikes;
         }
 
         // ---- Dye Replenishment ----
@@ -700,7 +471,7 @@
                 x: best[0] / W + 0.5,
                 y: best[1] / H + 0.5,
                 sigma: DROPS.sigma * (0.8 + 0.4 * dropRng()),
-                peak: DROPS.peak * (turbulence ? TURBULENCE.dye : 1) * (0.75 + 0.5 * dropRng()),
+                peak: DROPS.peak * (0.75 + 0.5 * dropRng()),
                 hue: fold(hueBase + 0.45 * (dropRng() - 0.5)),
                 age: 0,
             });
@@ -740,13 +511,6 @@
             return W >= H ? Math.sqrt(r * W / H) : Math.sqrt(r) * H / W;
         }
 
-        function click (x, y) {
-            if (!lightning || effectivePaused() || settings.mouse_mode === 'off') return;
-            if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-            if (lightning.clicks.length < POINTER.maxQueued)
-                lightning.clicks.push([clamp01(x), clamp01(y)]);
-        }
-
         function pointer (sample) {
             if (effectivePaused()) {
                 lastPointer = null;
@@ -782,7 +546,6 @@
             });
             if (pending.length > POINTER.maxQueued)
                 pending.splice(0, pending.length - POINTER.maxQueued);
-            if (dormant) ignite(x, y, dx, dy);
         }
 
         // Field energy and tempo as multiples of their default-vitality values.
@@ -835,31 +598,20 @@
             clearNext = false;
             // Startup drops wait for the first step, so they are placed for
             // the aspect the page has set by then.
-            if (clear && flow && settings.flow_vitality > 0)
+            if (clear && settings.flow_vitality > 0 && settings.dye_source === 'soft-drops')
                 for (let i = 0; i < DROPS.startup; i++) spawnDrop();
 
             simTime += dt;
             fieldTime += dt * tempo();
             hueBase = fold(hueBase + dt * 0.004);
-            if (wake !== Infinity) wake += dt;
             rotate(dt);
-            const awake = smoothstep(0, WAKE_SECONDS, wake);
             const e = energy();
-            if (turbulence) {
-                const modes = turbulenceModes(e);
-                replenish(splats, dt, e > 0 ? DROPS.rate * smoothstep(0, 0.25, e) : 0);
-                const frame = { clear, field: { margin: TURBULENCE.margin, primitives: [], regime: TURBULENCE_ID, modes }, splats };
-                if (lightning) frame.strikes = discharges(dt, e);
-                return frame;
-            }
-            let primitives = [];
-            if (flow && awake > 0 && e > 0) {
-                primitives = drivingPrimitives(e * awake);
-                // Full drop rate from vitality ~11 up: vitality sets energy, not brightness.
-                replenish(splats, dt, DROPS.rate * awake * smoothstep(0, 0.25, e));
-            } else {
-                replenish(splats, dt, 0);   // let drops already fading in finish
-            }
+            const dropRate = settings.dye_source === 'soft-drops' && e > 0
+                ? DROPS.rate * smoothstep(0, 0.25, e) : 0;
+            const primitives = e > 0 ? drivingPrimitives(e) : [];
+            // Full drop rate from vitality ~11 up: vitality sets energy, not brightness.
+            // At rate 0 drops already fading in still finish smoothly.
+            replenish(splats, dt, dropRate);
             return { clear, field: { margin: FIELD.margin, primitives }, splats };
         }
 
@@ -903,7 +655,6 @@
             if (isPaused && !wasPaused) {
                 lastPointer = null;
                 pending = [];
-                if (lightning) lightning.clicks.length = 0;
             }
             if (!isPaused && wasPaused) resetGate();
             return isPaused;
@@ -931,8 +682,7 @@
         // and calls this. Settings, seed, preset and the evolution clocks
         // are preserved; only the next stepped frame is asked to clear the
         // (freshly rebuilt) GPU fields once, and the pacing gate resets so
-        // that frame steps with dt 0. An unawakened Blank Start stays
-        // dormant through it. Without a preceding loss this is a no-op.
+        // that frame steps with dt 0. Without a preceding loss this is a no-op.
         function contextRestored () {
             if (!contextLost) return false;
             const was = effectivePaused();
@@ -981,38 +731,12 @@
         function retimeGate () {
             if (lastTickMs === null) return;
             const fps = effectiveFps();
-            // An uncapped callback may have accumulated only a fraction of
-            // a Lightning step. Anchor the new cap to the last solver step.
-            const anchor = lightning ? lastTickMs - 1000 * lightning.remainder : lastTickMs;
-            nextTickDue = fps ? anchor + 1000 / fps : null;
+            nextTickDue = fps ? lastTickMs + 1000 / fps : null;
         }
 
-        // Turbulent advection amplifies even tiny frame-time differences.
-        // For Lightning keep the entire simulation on one grid, independent
-        // of display cadence and power caps. Only render the last state.
-        function timedStep (elapsed, interval = 0) {
-            if (!lightning) {
-                const dt = Math.min(TICK_MAX_DT, elapsed);
-                return Object.assign(step(dt), { dt });
-            }
-            if (clearNext || elapsed === 0) return Object.assign(step(0), { dt: 0 });
-            // Intentional host pacing is not a stall. Allow an interval plus
-            // scheduling slack, bounding catch-up even for tiny fractional caps.
-            const limit = Math.min(1, interval / 1000) + MAX_STEP;
-            lightning.remainder += Math.min(limit, elapsed);
-            let first = null;
-            // Mirror the pacing gate's 2 ms tolerance so small vsync jitter
-            // does not alternate a missed frame with a double step.
-            while (lightning.remainder + 0.002 >= LIGHTNING_STEP) {
-                lightning.remainder -= LIGHTNING_STEP;
-                const frame = Object.assign(step(LIGHTNING_STEP), { dt: LIGHTNING_STEP });
-                if (!first) first = frame;
-                else {
-                    if (!first.following) first.following = [];
-                    first.following.push(frame);
-                }
-            }
-            return first;
+        function timedStep (elapsed) {
+            const dt = Math.min(TICK_MAX_DT, elapsed);
+            return Object.assign(step(dt), { dt });
         }
 
         // tick(nowMs) -> { clear, field, splats, dt } stepping, or null when
@@ -1043,7 +767,7 @@
             if (nextTickDue === null) nextTickDue = lastTickMs + interval;
             const tolerance = Math.max(2, Math.min(4, interval * 0.12));
             if (now < nextTickDue - tolerance) return null;
-            const frame = timedStep(elapsed / 1000, interval);
+            const frame = timedStep(elapsed / 1000);
             lastTickMs = now;
             nextTickDue += interval;
             if (nextTickDue <= now - tolerance) nextTickDue = now + interval;
@@ -1054,9 +778,8 @@
             return {
                 settings: Object.assign({}, settings),
                 seed,
-                preset: flow ? flow.preset : null,
+                preset: flow.preset,
                 nextPreset: incoming ? incoming.preset : null,
-                dormant,
                 profile: Object.assign({}, POWER_PROFILES[settings.power_mode]),
                 hostFps,
                 effectiveFps: effectiveFps(),
@@ -1069,7 +792,7 @@
 
         restart();
         return { applyUserProperties, applyGeneralProperties, setPaused, setDocumentHidden, setContextLost,
-            contextRestored, setAspect, pointer, click, step, tick, getState };
+            contextRestored, setAspect, pointer, step, tick, getState };
     }
 
     return { createController, PROPERTY_OPTIONS, PRESETS, DEFAULTS, POWER_PROFILES };

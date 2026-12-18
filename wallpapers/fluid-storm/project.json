@@ -1,0 +1,73 @@
+{
+  "title": "Fluid Storm",
+  "type": "web",
+  "file": "index.html",
+  "description": "Forced-dissipative turbulent GPU fluid on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Band-limited stochastic Fourier forcing with selectable dye sources: soft drops, drops with automatic and click-triggered branched lightning discharges, or lightning only; Silk Dye rendering in five palettes; an optional seed replays an evolution. Runs fully offline.",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "color_palette": {
+        "order": 0,
+        "text": "Color Palette",
+        "type": "combo",
+        "value": "rose-dusk",
+        "options": [
+          { "label": "Rose Dusk Pink", "value": "rose-dusk" },
+          { "label": "Aurora Cyan-Violet", "value": "aurora" },
+          { "label": "Abyssal Bioluminescence", "value": "abyssal" },
+          { "label": "Amber Ember", "value": "amber-ember" },
+          { "label": "Moonlit Silver", "value": "moonlit-silver" }
+        ]
+      },
+      "dye_source": {
+        "order": 1,
+        "text": "Dye Source",
+        "type": "combo",
+        "value": "drops-lightning",
+        "options": [
+          { "label": "Soft Drops", "value": "soft-drops" },
+          { "label": "Drops + Lightning", "value": "drops-lightning" },
+          { "label": "Lightning Only", "value": "lightning-only" }
+        ]
+      },
+      "initial_seed": {
+        "order": 2,
+        "text": "Initial Seed",
+        "type": "textinput",
+        "value": ""
+      },
+      "flow_vitality": {
+        "order": 3,
+        "text": "Flow Vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 45
+      },
+      "mouse_mode": {
+        "order": 4,
+        "text": "Mouse Interaction",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          { "label": "Hover + Drag", "value": "hover-drag" },
+          { "label": "Drag Only", "value": "drag-only" },
+          { "label": "Off", "value": "off" }
+        ]
+      },
+      "power_mode": {
+        "order": 5,
+        "text": "Power Mode",
+        "type": "combo",
+        "value": "balanced",
+        "options": [
+          { "label": "Eco", "value": "eco" },
+          { "label": "Balanced", "value": "balanced" },
+          { "label": "High", "value": "high" }
+        ]
+      }
+    }
+  }
+}

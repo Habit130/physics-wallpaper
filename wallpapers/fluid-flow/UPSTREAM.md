@@ -64,9 +64,14 @@ rainbow colours.
   shoulder, and blue-noise dithering on every frame.
 - **Palettes** (`palettes.js`, new): Rose Dusk Pink (default), Aurora
   Cyan-Violet, Abyssal Bioluminescence, Amber Ember and Moonlit Silver.
-- **Host** (`host-bridge.js`, new; `project.json`): the seven
-  `general.properties` controls and a `wallpaperPropertyListener` registered
-  synchronously in global scope.
+- **Host** (`host-bridge.js`, new; `project.json`): the eight
+  `general.properties` controls (`color_palette`, `dye_source`, `flow_pattern`,
+  `initial_seed`, `flow_vitality`, `auto_rotate`, `mouse_mode`, `power_mode`)
+  and a `wallpaperPropertyListener` registered synchronously in global scope.
+  Under `docs/taxonomy.md`, forced-dissipative Turbulence and Lightning live in
+  the separate `wallpapers/fluid-storm` package while sharing byte-identical
+  copies of `gl.js`, `host-bridge.js`, `palettes.js`, `renderers.js`,
+  `silk-dye.js` and `solver.js`.
 - **Pointer**: hover and drag anywhere on the page, gated by `mouse_mode`;
   touch input is not handled.
 - Added `project.json`, `preview.jpg` (a 640x320 capture of Fluid Flow's
