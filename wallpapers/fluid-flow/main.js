@@ -172,7 +172,10 @@
     function simulate (commands) {
         if (commands.clear) solver.clear();
         solver.splat(commands.splats);
-        solver.step(commands.dt, commands.field);
+        // A zero-time Lightning resume redraws the existing fields. Even a
+        // dt=0 pressure projection would change the next simulation state.
+        if (!commands.strikes || commands.dt > 0 || commands.clear)
+            solver.step(commands.dt, commands.field);
         // Inject at the frame boundary so the first picture shows the complete
         // path before fast advection tears it apart.
         if (commands.strikes) solver.discharge(commands.strikes);

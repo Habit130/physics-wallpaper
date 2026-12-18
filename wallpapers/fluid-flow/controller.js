@@ -52,7 +52,7 @@
  *       clamped to 1/30 s, and 0 on the first tick after a gate reset.
  *       Lightning advances the solver on a fixed 60 Hz grid, returning
  *       null between grid points and any additional steps in following[].
- *       A stall contributes at most 0.1 s to its accumulator.
+ *       Allow a capped interval (up to 1 s) plus 0.1 s of delay.
  *   step(dt) -> { clear, field, splats }
  *       Advances simulated time by dt seconds (at most 0.1). While paused it
  *       is a no-op returning an empty field and consuming nothing.
@@ -990,13 +990,16 @@
         // Turbulent advection amplifies even tiny frame-time differences.
         // For Lightning keep the entire simulation on one grid, independent
         // of display cadence and power caps. Only render the last state.
-        function timedStep (elapsed) {
+        function timedStep (elapsed, interval = 0) {
             if (!lightning) {
                 const dt = Math.min(TICK_MAX_DT, elapsed);
                 return Object.assign(step(dt), { dt });
             }
-            if (clearNext) return Object.assign(step(0), { dt: 0 });
-            lightning.remainder += Math.min(MAX_STEP, elapsed);
+            if (clearNext || elapsed === 0) return Object.assign(step(0), { dt: 0 });
+            // Intentional host pacing is not a stall. Allow an interval plus
+            // scheduling slack, bounding catch-up even for tiny fractional caps.
+            const limit = Math.min(1, interval / 1000) + MAX_STEP;
+            lightning.remainder += Math.min(limit, elapsed);
             let first = null;
             // Mirror the pacing gate's 2 ms tolerance so small vsync jitter
             // does not alternate a missed frame with a double step.
@@ -1040,7 +1043,7 @@
             if (nextTickDue === null) nextTickDue = lastTickMs + interval;
             const tolerance = Math.max(2, Math.min(4, interval * 0.12));
             if (now < nextTickDue - tolerance) return null;
-            const frame = timedStep(elapsed / 1000);
+            const frame = timedStep(elapsed / 1000, interval);
             lastTickMs = now;
             nextTickDue += interval;
             if (nextTickDue <= now - tolerance) nextTickDue = now + interval;

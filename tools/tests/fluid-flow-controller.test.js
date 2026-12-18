@@ -1779,3 +1779,41 @@ test('Lightning drops pending presses across pause and loss, preserving the auto
     c.applyUserProperties(LIGHTNING);
     assert.deepEqual(run(c, 5), run(started(LIGHTNING), 5));
 });
+
+test('Lightning keeps intentional low host frame intervals and jitter on the same solver timeline', () => {
+    function replay (hz, fps) {
+        const c = started({ ...LIGHTNING, power_mode: 'high' });
+        c.applyGeneralProperties({ fps });
+        const frames = tickStream(c, jittered(hz, 12));
+        return frames.flatMap(({ now, following = [], ...first }) => [first, ...following]);
+    }
+    const reference = replay(60, 60);
+    assert.equal(reference.length, 721);
+    for (const fps of [1, 5, 10]) {
+        for (const hz of [60, 120, 144]) {
+            const actual = replay(hz, fps);
+            assert.equal(actual.length, reference.length, `${fps} FPS at ${hz} Hz`);
+            assert.deepEqual(actual, reference);
+        }
+    }
+});
+
+test('Lightning redraws immediately on ordinary resume even after a paused DPR change', () => {
+    for (const pause of ['setPaused', 'setDocumentHidden']) {
+        const c = started(LIGHTNING);
+        c.tick(0);
+        const before = c.tick(1000 / 60);
+        c[pause](true);
+        c.applyUserProperties({ power_mode: 'eco' });
+        assert.equal(c.tick(3000), null);
+        c[pause](false);
+        const resume = c.tick(5000);
+        assert.ok(resume);
+        assert.equal(resume.dt, 0);
+        assert.equal(resume.clear, false);
+        assert.deepEqual(resume.field, before.field);
+        assert.deepEqual(resume.strikes, []);
+        assert.equal(c.tick(5016.66), null);
+        assert.equal(c.tick(5033.33).following.length, 1);
+    }
+});
