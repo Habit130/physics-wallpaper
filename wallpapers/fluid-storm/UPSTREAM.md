@@ -22,5 +22,7 @@ the same pinned upstream commit as `fluid-baseline`.
 - `controller.js`, `main.js`, `index.html` and `project.json` are tailored to
   `Fluid Storm`'s six-control turbulent interface (`dye_source`: `soft-drops`,
   `drops-lightning`, `lightning-only`).
-- `preview.jpg` is initially copied from `wallpapers/fluid-flow/preview.jpg`
-  as a placeholder pending a live storm/lightning capture.
+- `preview.jpg` is a 640x320 live WebGL capture of `Fluid Storm` (`drops-lightning`,
+  `aurora` palette, seed `storm-7`) showing turbulent filaments and a branched
+  lightning discharge so it is visually distinct from `Fluid Flow` and
+  `Fluid Drift` in the wallpaper library.
