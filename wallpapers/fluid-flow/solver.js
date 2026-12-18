@@ -54,6 +54,8 @@ SOFTWARE.
 //                   A field with regime 'turbulence' instead stirs with its
 //                   Fourier modes under the forced-dissipative dynamics
 //                   (TURBULENCE below); curl is not updated in that regime
+//   discharge(list) stamp a batch of Lightning paths once into both fields
+//   flash(tint) composite their fading light after Silk Dye
 //   fields          read-only views { velocity, curl, dye, dithering } for renderers
 //   dispose()
 
@@ -106,6 +108,84 @@ SOFTWARE.
     function budgetOr (value, fallback) {
         const number = Number(value);
         return Number.isFinite(number) && number > 0 ? Math.round(number) : fallback;
+    }
+
+    // Rasterize a line integral of Gaussian splats as additive point sprites.
+    // The same buffer draws into both fields and briefly lights the canvas.
+    // Cost scales with path length instead of a full-screen pass per segment.
+    function createBrush (gpu) {
+        const gl = gpu.gl;
+        const vertex = gpu.compileShader(gl.VERTEX_SHADER, `
+            precision highp float;
+            attribute vec4 aPosition; // texture xy and weighted tangent
+            uniform float diameter;
+            uniform float push;
+            uniform vec3 color;
+            varying vec3 amount;
+            void main () {
+                gl_Position = vec4(2.0 * aPosition.xy - 1.0, 0.0, 1.0);
+                gl_PointSize = diameter;
+                amount = vec3(push * aPosition.zw, 0.0) + color * length(aPosition.zw);
+            }
+        `);
+        const program = gpu.program(vertex, gpu.compileShader(gl.FRAGMENT_SHADER, `
+            precision highp float;
+            varying vec3 amount;
+            void main () {
+                vec2 d = 5.0 * (gl_PointCoord - 0.5);
+                gl_FragColor = vec4(amount * exp(-dot(d, d)), 0.0);
+            }
+        `));
+        gl.deleteShader(vertex);
+        const buffer = gl.createBuffer();
+        const u = program.uniforms;
+        function draw (points, target, sigma, push, rgb) {
+            const w = target ? target.width : gl.drawingBufferWidth;
+            const h = target ? target.height : gl.drawingBufferHeight;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fbo : null);
+            gl.viewport(0, 0, w, h);
+            program.bind();
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+            gl.bufferData(gl.ARRAY_BUFFER, points, gl.STREAM_DRAW);
+            gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+            gl.uniform1f(u.diameter, 5 * sigma * Math.min(w, h));
+            // Normalize by the Gaussian line integral, independent of the
+            // vertex count or the target's resolution.
+            const scale = 1 / (sigma * Math.sqrt(Math.PI));
+            gl.uniform1f(u.push, push * scale);
+            gl.uniform3fv(u.color, rgb.map(c => c * scale));
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE);
+            gl.drawArrays(gl.POINTS, 0, points.length / 4);
+            gl.disable(gl.BLEND);
+            gpu.bindQuad();
+        }
+        function dispose () {
+            gl.deleteBuffer(buffer);
+            program.dispose();
+        }
+        return { draw, dispose };
+    }
+
+    // Midpoint quadrature along each segment. Pack tangent times arc length
+    // into zw so a short segment can't inject as much as a long one.
+    function brushPoints (paths, aspect) {
+        const points = [];
+        for (const path of paths) {
+            for (let i = 1; i < path.points.length; i++) {
+                const [x, y] = path.points[i - 1];
+                const dx = path.points[i][0] - x;
+                const dy = path.points[i][1] - y;
+                const sx = dx * Math.max(1, aspect);
+                const sy = dy * Math.max(1, 1 / aspect);
+                const count = Math.ceil(Math.hypot(sx, sy) / 0.0015);
+                for (let j = 0; j < count; j++) {
+                    const t = (j + 0.5) / count;
+                    points.push(x + dx * t, y + dy * t, sx * path.gain / count, sy * path.gain / count);
+                }
+            }
+        }
+        return new Float32Array(points);
     }
 
     function create (gpu, quality) {
@@ -573,7 +653,39 @@ SOFTWARE.
             target.swap();
         }
 
+        let brush = null;
+        const FLASH_PEAK = 2 / 60;
+        const FLASH_DURATION = 0.26;
+        let flashes = [];
+
+        function discharge (strikes) {
+            for (const strike of strikes) {
+                if (!brush) brush = createBrush(gpu);
+                const points = brushPoints(strike.paths, gl.drawingBufferWidth / gl.drawingBufferHeight);
+                brush.draw(points, velocity.read, 0.016, strike.push, [0, 0, 0]);
+                brush.draw(points, dye.read, 0.0045, 0, [strike.dye, strike.dye * strike.hue, 0]);
+                flashes.push({ points, age: 0, firstDraw: null });
+            }
+        }
+
+        // Only light persists at the discharge site. No more dye or momentum
+        // is added as the independent fluid trace rolls up underneath it.
+        function flash (tint) {
+            if (!flashes.length) return;
+            for (const f of flashes) {
+                // Keep the same decay phase at common simulation times.
+                // Hold the peak for two steps, or until first presentation
+                // if an unusually low host cap skipped the entire peak.
+                if (f.firstDraw === null) f.firstDraw = f.age;
+                const fade = f.age === f.firstDraw ? 0 : Math.max(0, f.age - FLASH_PEAK);
+                const light = Math.pow(1 - fade / (FLASH_DURATION - FLASH_PEAK), 2);
+                brush.draw(f.points, null, 0.0018, 0, [light, light, light]);
+                brush.draw(f.points, null, 0.012, 0, tint.map(c => c * light * 0.45));
+            }
+        }
+
         function clear () {
+            flashes = [];
             gl.disable(gl.BLEND);
             [dye, velocity, pressure].forEach(clearField);
         }
@@ -763,6 +875,14 @@ SOFTWARE.
         // no vorticity confinement. Nothing reads the curl field in this
         // regime, so it is not computed.
         function turbulentStep (dt, field) {
+            // One presentation can span many fixed steps. Never expire an
+            // unseen flash, even when the host presents just once a second.
+            if (flashes.length) {
+                flashes = flashes.filter(f => {
+                    f.age += dt;
+                    return f.firstDraw === null || f.age < FLASH_DURATION;
+                });
+            }
             gl.disable(gl.BLEND);
             stir(field, dt);
             diffuse(dt);
@@ -855,6 +975,7 @@ SOFTWARE.
             [dye, velocity, divergence, curl, pressure].forEach(target => target && target.dispose());
             Object.keys(scratch).forEach(name => scratch[name].dispose());
             scratch = {};
+            if (brush) brush.dispose();
             dithering.dispose();
             programs.forEach(p => p.dispose());
         }
@@ -874,7 +995,7 @@ SOFTWARE.
         }
 
         resize();
-        return { resize, setQuality, clear, splat, step, fields, dispose };
+        return { resize, setQuality, clear, splat, discharge, flash, step, fields, dispose };
     }
 
     FluidFlow.solver = { create, CONFIG };

@@ -725,8 +725,8 @@ test('initial_seed is read as trimmed text', () => {
 
 // ---- running the controller ----
 
-// The five cyclic presets: every pattern but Random Cycle, Blank Start and Turbulence.
-const PRESETS = PROPERTY_OPTIONS.flow_pattern.filter(id => !['random-cycle', 'blank-start', 'turbulence'].includes(id));
+// The five cyclic presets: every pattern but Random Cycle, Blank Start, Turbulence and Lightning.
+const PRESETS = PROPERTY_OPTIONS.flow_pattern.filter(id => !['random-cycle', 'blank-start', 'turbulence', 'lightning'].includes(id));
 
 // Steps a controller for `seconds` of simulated time and returns every frame.
 function run (controller, seconds, dt = 1 / 60) {
@@ -772,7 +772,7 @@ test('only the first step after a start clears the fluid', () => {
     assert.equal(controller.step(1 / 60).clear, true);
 });
 
-test('autonomous splats never push the fluid: momentum comes only from the Driving Field', () => {
+test('cyclic patterns never push with automatic dye, only Lightning discharges may couple dye and momentum', () => {
     for (const pattern of PRESETS.concat(['random-cycle'])) {
         const frames = run(started({ flow_pattern: pattern, initial_seed: 'dusk', flow_vitality: 100 }), 120, 0.05);
         const auto = autoSplats(frames);
@@ -1369,11 +1369,13 @@ function interiorMeanSquare (field, aspect = 1.6, n = 12) {
     return sum / (n * n);
 }
 
-test('Turbulence is its own pattern: offered last, never part of Random Cycle', () => {
-    assert.equal(PROPERTY_OPTIONS.flow_pattern[PROPERTY_OPTIONS.flow_pattern.length - 1], 'turbulence');
-    assert.deepEqual(MANIFEST_PROPERTIES.flow_pattern.options[MANIFEST_PROPERTIES.flow_pattern.options.length - 1],
-        { label: 'Turbulence', value: 'turbulence' });
-    assert.ok(!require(path.join(PACKAGE, 'controller.js')).PRESETS.includes('turbulence'));
+test('Turbulence and Lightning are offered separately, outside Random Cycle', () => {
+    assert.deepEqual(PROPERTY_OPTIONS.flow_pattern.slice(-2), ['turbulence', 'lightning']);
+    assert.deepEqual(MANIFEST_PROPERTIES.flow_pattern.options.slice(-2), [
+        { label: 'Turbulence', value: 'turbulence' },
+        { label: 'Lightning', value: 'lightning' },
+    ]);
+    assert.deepEqual(require(path.join(PACKAGE, 'controller.js')).PRESETS, PRESETS);
     const chosen = new Set();
     for (let i = 0; i < 60; i++) {
         const controller = started({ initial_seed: 'seed-' + i, auto_rotate: '10m' });
@@ -1386,6 +1388,7 @@ test('Turbulence is its own pattern: offered last, never part of Random Cycle', 
         }
     }
     assert.ok(!chosen.has('turbulence'));
+    assert.ok(!chosen.has('lightning'));
 });
 
 test('each Turbulence step carries the regime and at most 20 finite Fourier modes, and no primitives', () => {
@@ -1631,4 +1634,243 @@ test('Turbulence drops carry twice the preset dye, placed and timed exactly as i
             [twin.x, twin.y, twin.sigma, twin.hue, twin.first, twin.last]);
         assert.ok(Math.abs(drop.total - 2 * twin.total) < 1e-12, `drop ${i}: ${drop.total} vs ${twin.total}`);
     });
+});
+
+// ---- Lightning: only the branched discharge may carry automatic momentum ----
+
+const LIGHTNING = { flow_pattern: 'lightning', initial_seed: 'dusk' };
+const strikesOf = frames => frames.flatMap(frame => frame.strikes || []);
+
+test('Lightning preserves the exact Turbulence background and adds one-shot coupled paths', () => {
+    for (const aspect of [1.6, 0.625]) {
+        const controller = started(LIGHTNING);
+        const plain = started(TURBULENCE);
+        controller.setAspect(aspect);
+        plain.setAspect(aspect);
+        assert.equal(controller.getState().preset, 'lightning');
+        const shots = [];
+        for (let i = 0; i < 600; i++) {
+            const { strikes, ...background } = controller.step(0.05);
+            assert.deepEqual(background, plain.step(0.05));
+            assert.ok(background.splats.every(s => s.source === 'drop' && !s.dx && !s.dy));
+            if (!strikes.length) continue;
+            assert.equal(strikes.length, 1);
+            if (shots.length) assert.ok(i - shots.at(-1) >= 80 && i - shots.at(-1) <= 180);
+            shots.push(i);
+            const [bolt] = strikes;
+            assert.equal(bolt.source, 'auto');
+            assert.ok(bolt.dye > 0 && bolt.push > 0 && bolt.hue >= 0 && bolt.hue <= 1);
+            const [trunk, ...branches] = bolt.paths;
+            assert.ok(branches.length >= 3 && branches.length <= 5);
+            for (const path of bolt.paths) {
+                assert.ok(path.gain > 0 && path.gain <= 1);
+                assert.ok(path.points.flat().every(v => Number.isFinite(v) && v >= 0 && v <= 1));
+                const [x, y] = path.points[0];
+                const [u, v] = path.points.at(-1);
+                assert.ok(path.points.some(([a, b]) => Math.abs((a - x) * (v - y) - (b - y) * (u - x)) > 1e-5));
+                if (path !== trunk) {
+                    assert.ok(path.gain < trunk.gain);
+                    assert.ok(trunk.points.some(([a, b]) => a === x && b === y));
+                }
+            }
+        }
+        assert.ok(shots.length >= 4);
+    }
+});
+
+test('Lightning replays every solver command at 20, 30, 60 and 120 Hz, including jitter and live power changes', () => {
+    function commands (times, changePower = false) {
+        const c = started({ ...LIGHTNING, power_mode: 'high' });
+        const steps = [];
+        for (const now of times) {
+            if (changePower && now === 2000) c.applyUserProperties({ power_mode: 'eco' });
+            if (changePower && now === 5000) c.applyUserProperties({ power_mode: 'balanced' });
+            const frame = c.tick(now);
+            if (!frame) continue;
+            const { following = [], ...first } = frame;
+            steps.push(first, ...following);
+        }
+        return steps;
+    }
+    const reference = commands(streamAt(60, 12));
+    assert.equal(reference.length, 721);
+    assert.ok(strikesOf(reference).length >= 2);
+    for (const hz of [20, 30, 120]) assert.deepEqual(commands(streamAt(hz, 12)), reference);
+    assert.deepEqual(commands(jittered(60, 12)), reference);
+    assert.deepEqual(commands(streamAt(120, 12), true), reference);
+});
+
+test('Lightning automatic timing scales with vitality, independently of clicks and step size', () => {
+    function schedule (vitality, dt, click = false, seed = 'dusk') {
+        const c = started({ ...LIGHTNING, initial_seed: seed, flow_vitality: vitality });
+        const events = [];
+        for (let i = 1; i <= Math.round(60 / dt); i++) {
+            if (click && i % 100 === 0) c.click(0.4, 0.7);
+            for (const bolt of c.step(dt).strikes)
+                if (bolt.source === 'auto') events.push({ time: i * dt, bolt });
+        }
+        return events;
+    }
+    const normal = schedule(45, 1 / 60);
+    assert.ok(normal.length > 5);
+    assert.deepEqual(schedule(0, 0.1), []);
+    assert.deepEqual(schedule(45, 1 / 60, true), normal);
+    assert.notDeepEqual(schedule(45, 1 / 60, false, 'storm'), normal);
+    for (const rate of [30, 120]) {
+        const replay = schedule(45, 1 / rate);
+        assert.equal(replay.length, normal.length);
+        replay.forEach(({ time, bolt }, i) => {
+            assert.deepEqual(bolt, normal[i].bolt);
+            assert.ok(Math.abs(time - normal[i].time) <= 1 / 30);
+        });
+    }
+    const fast = schedule(90, 1 / 60);
+    assert.ok(fast.length > normal.length);
+    normal.forEach(({ time, bolt }, i) => {
+        assert.deepEqual(fast[i].bolt, bolt);
+        assert.ok(Math.abs(time / 2 - fast[i].time) < 1 / 60);
+    });
+});
+
+test('a press fires once from the click even at zero vitality, respecting Mouse Interaction', () => {
+    for (const mouse_mode of ['hover-drag', 'drag-only', 'off']) {
+        const c = started({ ...LIGHTNING, flow_vitality: 0, mouse_mode });
+        c.click(0, 1);
+        const frame = c.step(0);
+        assert.equal(frame.strikes.length, mouse_mode === 'off' ? 0 : 1);
+        if (frame.strikes.length) {
+            const [bolt] = frame.strikes;
+            assert.equal(bolt.source, 'click');
+            assert.deepEqual(bolt.paths[0].points[0], [0, 1]);
+            assert.ok(bolt.dye > 0 && bolt.push > 0);
+        }
+        c.pointer({ x: 0.3, y: 0.4, down: true });
+        c.pointer({ x: 0.4, y: 0.4, down: true });
+        const next = run(c, 1);
+        assert.equal(strikesOf(next).length, 0);
+        assert.equal(pointerSplats(next).length, mouse_mode === 'off' ? 0 : 1);
+    }
+});
+
+test('Lightning drops pending presses across pause and loss, preserving the automatic stream', () => {
+    const c = started(LIGHTNING);
+    const ref = started(LIGHTNING);
+    for (const controller of [c, ref]) run(controller, 1);
+    c.click(0.3, 0.4);
+    c.setPaused(true);
+    c.setDocumentHidden(true);
+    c.setContextLost(true);
+    c.setPaused(false);
+    c.click(0.2, 0.1);
+    assert.equal(c.contextRestored(), true);
+    assert.equal(c.tick(50000), null);
+    assert.deepEqual(strikesOf(run(c, 10)), []);
+    c.setDocumentHidden(false);
+    const restored = c.tick(60000);
+    assert.equal(restored.clear, true);
+    assert.equal(restored.dt, 0);
+    assert.deepEqual(restored.strikes, []);
+    const resumed = run(c, 20);
+    assert.ok(resumed.every(frame => !frame.clear));
+    assert.deepEqual(strikesOf(resumed), strikesOf(run(ref, 20)));
+    c.click(0.5, 0.6);
+    c.applyUserProperties({ flow_pattern: 'turbulence' });
+    assert.deepEqual(c.step(0.05), started(TURBULENCE).step(0.05));
+    c.applyUserProperties(LIGHTNING);
+    assert.deepEqual(run(c, 5), run(started(LIGHTNING), 5));
+});
+
+test('Lightning keeps intentional low host frame intervals and jitter on the same solver timeline', () => {
+    function replay (hz, fps) {
+        const c = started({ ...LIGHTNING, power_mode: 'high' });
+        c.applyGeneralProperties({ fps });
+        const frames = tickStream(c, jittered(hz, 12));
+        return frames.flatMap(({ now, following = [], ...first }) => [first, ...following]);
+    }
+    const reference = replay(60, 60);
+    assert.equal(reference.length, 721);
+    for (const fps of [1, 5, 10]) {
+        for (const hz of [60, 120, 144]) {
+            const actual = replay(hz, fps);
+            assert.equal(actual.length, reference.length, `${fps} FPS at ${hz} Hz`);
+            assert.deepEqual(actual, reference);
+        }
+    }
+});
+
+test('Lightning redraws immediately on ordinary resume even after a paused DPR change', () => {
+    for (const pause of ['setPaused', 'setDocumentHidden']) {
+        const c = started(LIGHTNING);
+        c.tick(0);
+        const before = c.tick(1000 / 60);
+        c[pause](true);
+        c.applyUserProperties({ power_mode: 'eco' });
+        assert.equal(c.tick(3000), null);
+        c[pause](false);
+        const resume = c.tick(5000);
+        assert.ok(resume);
+        assert.equal(resume.dt, 0);
+        assert.equal(resume.clear, false);
+        assert.deepEqual(resume.field, before.field);
+        assert.deepEqual(resume.strikes, []);
+        assert.equal(c.tick(5016.66), null);
+        assert.equal(c.tick(5033.33).following.length, 1);
+    }
+});
+
+// Exercise the actual solver's draw scheduling without a browser. Record
+// point draws into the two fields and the canvas. Pixel checks remain manual.
+test('Lightning presents a full flash once even when a host frame spans its entire lifetime', () => {
+    const window = {};
+    require('node:vm').runInNewContext(fs.readFileSync(path.join(PACKAGE, 'solver.js'), 'utf8'), { window });
+    const noop = () => {};
+    const draws = [];
+    let target, color;
+    const gl = {
+        drawingBufferWidth: 480, drawingBufferHeight: 300,
+        bindFramebuffer (_, fbo) { target = fbo; },
+        uniform3fv (_, rgb) { color = rgb[0]; },
+        drawArrays () { draws.push({ target, color }); },
+        getParameter: () => 256, createBuffer: noop, deleteShader: noop, enable: noop, disable: noop,
+        viewport: noop, bindBuffer: noop, bufferData: noop, vertexAttribPointer: noop, blendFunc: noop,
+        uniform1i: noop, uniform1f: noop, uniform2f: noop, uniform4fv: noop,
+    };
+    const buffer = (width, height) => ({ width, height, fbo: width, attach: noop });
+    const gpu = {
+        gl, ext: { supportLinearFiltering: true }, compileShader: noop, createTextureAsync: noop,
+        program: () => ({ bind: noop, uniforms: {} }), bindQuad: noop, blit: noop,
+        getResolution: size => ({ width: size, height: size }),
+        createFBO: buffer,
+        createDoubleFBO: (w, h) => ({ width: w, height: h, read: buffer(w, h), write: buffer(w, h), swap: noop }),
+    };
+    function firstFlash (fps) {
+        const c = started({ ...LIGHTNING, flow_vitality: 0 });
+        c.applyGeneralProperties({ fps });
+        const solver = window.FluidFlow.solver.create(gpu, c.getState().profile);
+        function render (ms) {
+            const frame = c.tick(ms);
+            draws.length = 0;
+            for (const cmd of [frame, ...(frame.following || [])]) {
+                solver.step(cmd.dt, cmd.field);
+                solver.discharge(cmd.strikes);
+            }
+            solver.flash([1, 1, 1]);
+        }
+        render(0);
+        c.click(0.4, 0.3);
+        render(1000 / fps);
+        assert.deepEqual(draws.map(d => d.target), [128, 768, null, null]);
+        const peak = draws[2].color;
+        assert.ok(peak > 0);
+        render(1000 / fps + Math.max(50, 1000 / fps));
+        // At <=5 FPS the second picture is already past the physical pulse.
+        if (fps <= 5) assert.equal(draws.length, 0);
+        else {
+            assert.deepEqual(draws.map(d => d.target), [null, null]);
+            assert.ok(draws[0].color > 0 && draws[0].color < peak);
+        }
+        return peak;
+    }
+    const peak = firstFlash(60);
+    for (const fps of [1, 2, 3, 5, 10, 30]) assert.equal(firstFlash(fps), peak);
 });
