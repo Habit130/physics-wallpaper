@@ -19,7 +19,7 @@
     const canvas = document.getElementsByTagName('canvas')[0];
 
     // The host delivers saved properties just after load. Wait this long for
-    // them before the fluid starts, so a saved Blank Start or seed applies
+    // them before the fluid starts, so a saved dye source or seed applies
     // before anything moves; a plain browser starts after the wait.
     const HOST_WAIT_MS = 400;
     const PALETTE_FADE_SECONDS = 1.5;
@@ -135,7 +135,6 @@
         active.update(solver.fields, dt);
         const palette = paletteFor(controller.getState().settings.color_palette, dt);
         active.render(solver.fields, palette, { time });
-        solver.flash(palette.glow);
     }
 
     function frame (now) {
@@ -158,27 +157,14 @@
             return;
         }
         simulate(commands);
-        let dt = commands.dt;
-        if (commands.following) {
-            for (const substep of commands.following) {
-                simulate(substep);
-                dt += substep.dt;
-            }
-        }
-        renderFrame(dt);
+        renderFrame(commands.dt);
         schedule();
     }
 
     function simulate (commands) {
         if (commands.clear) solver.clear();
         solver.splat(commands.splats);
-        // A zero-time Lightning resume redraws the existing fields. Even a
-        // dt=0 pressure projection would change the next simulation state.
-        if (!commands.strikes || commands.dt > 0 || commands.clear)
-            solver.step(commands.dt, commands.field);
-        // Inject at the frame boundary so the first picture shows the complete
-        // path before fast advection tears it apart.
-        if (commands.strikes) solver.discharge(commands.strikes);
+        solver.step(commands.dt, commands.field);
         time += commands.dt;
     }
 
@@ -237,12 +223,11 @@
     });
 
     // Pointer: texture coordinates (y up) and the primary button state.
-    function sample (event, press = false) {
+    function sample (event) {
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const x = (event.clientX - rect.left) / rect.width;
         const y = 1 - (event.clientY - rect.top) / rect.height;
-        if (press) controller.click(x, y);
         controller.pointer({ x, y, down: buttonDown });
     }
     function leave () {
@@ -251,7 +236,7 @@
     }
     root.addEventListener('mousedown', event => {
         if (event.button === 0) buttonDown = true;
-        sample(event, event.button === 0);
+        sample(event);
     });
     root.addEventListener('mousemove', sample);
     root.addEventListener('mouseup', event => {

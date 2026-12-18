@@ -116,19 +116,26 @@ test('every manifest default is the controller default', () => {
     assert.deepEqual(Object.keys(settings).sort(), Object.keys(MANIFEST_PROPERTIES).sort());
 });
 
-test('the manifest declares exactly the seven Silk Dye controls, with Power Mode last and no visual_mode', () => {
+test('the manifest declares exactly the eight calm Silk Dye controls, with Power Mode last and no visual_mode', () => {
     assert.deepEqual(Object.keys(MANIFEST_PROPERTIES), [
-        'color_palette', 'flow_pattern', 'initial_seed', 'flow_vitality', 'auto_rotate', 'mouse_mode', 'power_mode',
+        'color_palette', 'dye_source', 'flow_pattern', 'initial_seed', 'flow_vitality', 'auto_rotate', 'mouse_mode', 'power_mode',
     ]);
     assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].text), [
-        'Color Palette', 'Startup / Flow Pattern', 'Initial Seed', 'Flow Vitality', 'Auto-Rotate Interval', 'Mouse Interaction', 'Power Mode',
+        'Color Palette', 'Dye Source', 'Flow Pattern', 'Initial Seed', 'Flow Vitality', 'Auto-Rotate Interval', 'Mouse Interaction', 'Power Mode',
     ]);
-    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].order), [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].order), [0, 1, 2, 3, 4, 5, 6, 7]);
     assert.ok(!('visual_mode' in MANIFEST_PROPERTIES));
     assert.ok(!('visual_mode' in PROPERTY_OPTIONS));
     assert.ok(!('visual_mode' in createController().getState().settings));
+    assert.deepEqual(MANIFEST_PROPERTIES.dye_source, {
+        order: 1, text: 'Dye Source', type: 'combo', value: 'soft-drops',
+        options: [
+            { label: 'Soft Drops', value: 'soft-drops' },
+            { label: 'Pointer Only', value: 'pointer-only' },
+        ],
+    });
     assert.deepEqual(MANIFEST_PROPERTIES.power_mode, {
-        order: 6, text: 'Power Mode', type: 'combo', value: 'balanced',
+        order: 7, text: 'Power Mode', type: 'combo', value: 'balanced',
         options: [
             { label: 'Eco', value: 'eco' },
             { label: 'Balanced', value: 'balanced' },
@@ -416,17 +423,15 @@ test('pausing clears queued pointer splats and a stroke made while paused is ign
     stroke(controller, [[0.42, 0.5], [0.44, 0.5]]);
     assert.ok(pointerSplats([controller.step(1 / 60)]).length > 0, 'a fresh stroke after resume stirs');
 
-    const blank = started({ flow_pattern: 'blank-start', initial_seed: 'dusk' });
-    run(blank, 1);
-    blank.setDocumentHidden(true);
-    stroke(blank, [[0.3, 0.4], [0.33, 0.41]]);
-    blank.setDocumentHidden(false);
-    const frames = run(blank, 2);
+    const quiet = started({ dye_source: 'pointer-only', initial_seed: 'dusk' });
+    run(quiet, 1);
+    quiet.setDocumentHidden(true);
+    stroke(quiet, [[0.3, 0.4], [0.33, 0.41]]);
+    quiet.setDocumentHidden(false);
+    const frames = run(quiet, 2);
     assert.equal(frames.flatMap(frame => frame.splats).length, 0, 'no splat leaks out of the pause');
-    assert.equal(blank.getState().dormant, true, 'Blank Start is not woken by a paused stroke');
-    stroke(blank, [[0.33, 0.41], [0.35, 0.42]]);
-    run(blank, 1);
-    assert.equal(blank.getState().dormant, false, 'a fresh stroke after resume wakes it');
+    stroke(quiet, [[0.33, 0.41], [0.35, 0.42]]);
+    assert.ok(pointerSplats([quiet.step(1 / 60)]).length > 0, 'a fresh stroke after resume injects dye');
 });
 
 test('visible Flow Vitality 0 is not pause: it ticks at cadence and the pointer still stirs', () => {
@@ -495,31 +500,17 @@ test('the first tick after restoration steps with dt 0 and clears, then the cade
     assert.ok(second && Math.abs(second.dt - 1 / 60) < 1e-9 && second.clear === false);
 });
 
-test('restoration preserves unawakened Blank Start dormancy, and an awakened Blank Start keeps driving', () => {
-    const blank = started({ flow_pattern: 'blank-start', initial_seed: 'dusk' });
-    run(blank, 2);
-    blank.setContextLost(true);
-    run(blank, 2);
-    assert.equal(blank.contextRestored(), true);
-    const cleared = blank.step(1 / 60);
+test('restoration preserves pointer-only dye suppression while keeping the Driving Field active', () => {
+    const controller = started({ dye_source: 'pointer-only', initial_seed: 'dusk' });
+    run(controller, 2);
+    controller.setContextLost(true);
+    run(controller, 2);
+    assert.equal(controller.contextRestored(), true);
+    const cleared = controller.step(1 / 60);
     assert.equal(cleared.clear, true);
-    assert.equal(cleared.field.primitives.length, 0);
-    assert.equal(cleared.splats.length, 0);
-    assert.equal(blank.getState().dormant, true, 'still dormant, still dark');
-    stroke(blank, [[0.3, 0.4], [0.33, 0.41]]);
-    run(blank, 2);
-    assert.equal(blank.getState().dormant, false, 'a fresh stroke still wakes it');
-
-    const awake = started({ flow_pattern: 'blank-start', initial_seed: 'dusk' });
-    run(awake, 2);
-    stroke(awake, [[0.3, 0.4], [0.33, 0.41]]);
-    run(awake, 10);
-    awake.setContextLost(true);
-    assert.equal(awake.contextRestored(), true);
-    const resumed = awake.step(1 / 60);
-    assert.equal(resumed.clear, true);
-    assert.equal(awake.getState().dormant, false);
-    assert.ok(resumed.field.primitives.length > 0, 'the woken field drives on after the clear');
+    assert.ok(cleared.field.primitives.length > 0, 'the Driving Field continues after restoration');
+    assert.equal(cleared.splats.length, 0, 'pointer-only emits no startup or auto drops');
+    assert.equal(autoSplats(run(controller, 5)).length, 0);
 });
 
 test('restoring while another pause source is active stays paused and keeps the recovery clear pending', () => {
@@ -666,7 +657,7 @@ test('a partial delivery changes only the properties it names', () => {
 });
 
 test('changing initial_seed or flow_pattern restarts the evolution', () => {
-    for (const change of [{ initial_seed: 'dusk' }, { flow_pattern: 'blank-start' }]) {
+    for (const change of [{ initial_seed: 'dusk' }, { flow_pattern: 'twin-vortex-orbit' }]) {
         const controller = createController();
         assert.deepEqual(controller.applyUserProperties(props(change)), { reset: true }, JSON.stringify(change));
     }
@@ -675,6 +666,7 @@ test('changing initial_seed or flow_pattern restarts the evolution', () => {
 test('changing any other setting updates in place without a restart', () => {
     const changes = [
         ['color_palette', 'moonlit-silver'],
+        ['dye_source', 'pointer-only'],
         ['flow_vitality', 80], ['auto_rotate', '30m'], ['mouse_mode', 'off'],
     ];
     for (const [name, value] of changes) {
@@ -701,16 +693,21 @@ test('an unknown combo value or property is ignored', () => {
     assert.deepEqual(controller.getState().settings, MANIFEST_DEFAULTS);
 });
 
-test('a legacy visual_mode payload is silently ignored and never restarts or alters the settings', () => {
+test('legacy visual_mode and retired flow_pattern values are silently ignored', () => {
     for (const mode of ['particle-trails', 'liquid-ripples', 'silk-dye', 'neon-smoke', '', null, 3]) {
         const controller = createController();
         assert.deepEqual(controller.applyUserProperties(props({ visual_mode: mode })), { reset: false }, String(mode));
         assert.deepEqual(controller.getState().settings, MANIFEST_DEFAULTS, String(mode));
     }
+    for (const retired of ['blank-start', 'turbulence', 'lightning']) {
+        const controller = createController();
+        assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: retired })), { reset: false }, retired);
+        assert.deepEqual(controller.getState().settings, MANIFEST_DEFAULTS, retired);
+    }
     // A legacy value arriving alongside a real change must not block it.
     const controller = createController();
     assert.deepEqual(
-        controller.applyUserProperties(props({ visual_mode: 'particle-trails', color_palette: 'aurora' })),
+        controller.applyUserProperties(props({ visual_mode: 'particle-trails', flow_pattern: 'lightning', color_palette: 'aurora' })),
         { reset: false });
     assert.equal(controller.getState().settings.color_palette, 'aurora');
     assert.ok(!('visual_mode' in controller.getState().settings));
@@ -725,8 +722,8 @@ test('initial_seed is read as trimmed text', () => {
 
 // ---- running the controller ----
 
-// The five cyclic presets: every pattern but Random Cycle, Blank Start, Turbulence and Lightning.
-const PRESETS = PROPERTY_OPTIONS.flow_pattern.filter(id => !['random-cycle', 'blank-start', 'turbulence', 'lightning'].includes(id));
+// The five cyclic presets: every pattern but Random Cycle.
+const PRESETS = PROPERTY_OPTIONS.flow_pattern.filter(id => id !== 'random-cycle');
 
 // Steps a controller for `seconds` of simulated time and returns every frame.
 function run (controller, seconds, dt = 1 / 60) {
@@ -772,7 +769,7 @@ test('only the first step after a start clears the fluid', () => {
     assert.equal(controller.step(1 / 60).clear, true);
 });
 
-test('cyclic patterns never push with automatic dye, only Lightning discharges may couple dye and momentum', () => {
+test('automatic dye drops never carry momentum', () => {
     for (const pattern of PRESETS.concat(['random-cycle'])) {
         const frames = run(started({ flow_pattern: pattern, initial_seed: 'dusk', flow_vitality: 100 }), 120, 0.05);
         const auto = autoSplats(frames);
@@ -1092,94 +1089,42 @@ function stroke (controller, points, down = false) {
 
 const speed = splat => Math.hypot(splat.dx, splat.dy);
 
-test('Blank Start stays dark and dormant until the first pointer stroke', () => {
-    const controller = started({ flow_pattern: 'blank-start', initial_seed: 'dusk' });
-    const frames = run(controller, 120);
+test('Pointer Only emits no startup or automatic drops while the Driving Field keeps running', () => {
+    const controller = started({ dye_source: 'pointer-only', initial_seed: 'dusk' });
+    const frames = run(controller, 60);
     assert.equal(frames[0].clear, true);
-    assert.equal(frames.flatMap(frame => frame.splats).length, 0);
-    assert.ok(frames.every(frame => frame.field.primitives.length === 0));
-    assert.equal(controller.getState().dormant, true);
-});
-
-test('the first stroke wakes a gentle full-screen field that flows along it', () => {
-    for (const [from, to] of [[[0.3, 0.4], [0.33, 0.41]], [[0.6, 0.6], [0.59, 0.57]], [[0.5, 0.45], [0.5, 0.48]]]) {
-        for (const seed of ['dusk', 'dawn', 'ember']) {
-            const controller = started({ flow_pattern: 'blank-start', initial_seed: seed });
-            run(controller, 5);
-            stroke(controller, [from, to]);
-            const first = controller.step(1 / 60);
-            assert.ok(first.splats.some(splat => splat.source === 'pointer'));
-            assert.equal(controller.getState().dormant, false);
-
-            const frames = run(controller, 12);
-            const fields = frames.map(frame => frame.field);
-            const at = fields.map(field => forcing(field, to[0], to[1]));
-            const direction = [(to[0] - from[0]) * 1.6, to[1] - from[1]];
-            const [fx, fy] = at[120];
-            const along = (fx * direction[0] + fy * direction[1]) / (Math.hypot(fx, fy) * Math.hypot(...direction));
-            assert.ok(along > 0.7, `seed ${seed}: forcing at the spark heads along the stroke (cos ${along.toFixed(2)})`);
-
-            const strength = fields.map(field => meanSpeed(field));
-            const full = Math.max(...strength);
-            assert.ok(strength[30] < full * 0.2, 'wakes gradually');
-            for (let i = 1; i < strength.length; i++)
-                assert.ok(Math.abs(strength[i] - strength[i - 1]) <= full * 0.03, 'without jumps');
-            // Full-screen: the field reaches far from the spark too.
-            const far = [1 - to[0], 1 - to[1]].map(c => Math.min(0.8, Math.max(0.2, c)));
-            assert.ok(Math.hypot(...forcing(fields[fields.length - 1], far[0], far[1])) > 0, 'reaches the far side');
-            assert.ok(dropsOf(frames, 1 / 60).length > 0, 'replenishes dye once awake');
-        }
-    }
-});
-
-test('Blank Start with the mouse Off stays dark and silent whatever the pointer does', () => {
-    const controller = started({ flow_pattern: 'blank-start', mouse_mode: 'off', initial_seed: 'dusk' });
-    stroke(controller, [[0.3, 0.4], [0.35, 0.45], [0.4, 0.5]]);
-    stroke(controller, [[0.4, 0.5], [0.45, 0.55], [0.5, 0.6]], true);
-    const frames = run(controller, 120);
-    assert.equal(frames.flatMap(frame => frame.splats).length, 0);
-    assert.ok(frames.every(frame => frame.field.primitives.length === 0));
-    assert.equal(controller.getState().dormant, true);
-});
-
-test('turning the mouse back on lets a stroke wake Blank Start', () => {
-    const controller = started({ flow_pattern: 'blank-start', mouse_mode: 'off', initial_seed: 'dusk' });
-    run(controller, 2);
-    controller.applyUserProperties(props({ mouse_mode: 'hover-drag' }));
-    stroke(controller, [[0.5, 0.5], [0.52, 0.5]]);
-    const frames = run(controller, 10);
-    assert.equal(controller.getState().dormant, false);
-    assert.ok(active(frames[frames.length - 1].field));
-});
-
-test('in Blank Start with Drag Only a hover does not wake the flow and a drag does', () => {
-    const controller = started({ flow_pattern: 'blank-start', mouse_mode: 'drag-only', initial_seed: 'dusk' });
-    stroke(controller, [[0.4, 0.5], [0.43, 0.5], [0.46, 0.5]]);
-    const frames = run(controller, 10);
-    assert.equal(frames.flatMap(frame => frame.splats).length, 0);
-    assert.equal(controller.getState().dormant, true);
-    stroke(controller, [[0.46, 0.5], [0.49, 0.5]], true);
-    run(controller, 1);
-    assert.equal(controller.getState().dormant, false);
-});
-
-test('the same seed and stroke replay the same Blank Start evolution', () => {
-    const play = () => {
-        const controller = started({ flow_pattern: 'blank-start', initial_seed: 'dusk' });
-        run(controller, 3);
-        stroke(controller, [[0.3, 0.4], [0.33, 0.41]]);
-        return run(controller, 20);
-    };
-    assert.deepEqual(play(), play());
-});
-
-test('switching Blank Start with the mouse Off to a cyclic preset starts the flow', () => {
-    const controller = started({ flow_pattern: 'blank-start', mouse_mode: 'off', initial_seed: 'dusk' });
-    run(controller, 5);
-    assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: 'soft-multi-node-drift' })), { reset: true });
-    const frames = run(controller, 5);
-    assert.equal(controller.getState().dormant, false);
+    assert.equal(autoSplats(frames).length, 0);
     assert.ok(frames.every(frame => active(frame.field)));
+});
+
+test('Pointer Only still injects dye from pointer strokes when mouse interaction allows', () => {
+    const controller = started({ dye_source: 'pointer-only', mouse_mode: 'hover-drag', initial_seed: 'dusk' });
+    run(controller, 2);
+    stroke(controller, [[0.3, 0.4], [0.33, 0.41]]);
+    const next = controller.step(1 / 60);
+    assert.ok(next.splats.some(splat => splat.source === 'pointer' && splat.dye > 0));
+    assert.equal(autoSplats(run(controller, 5)).length, 0);
+
+    const muted = started({ dye_source: 'pointer-only', mouse_mode: 'off', initial_seed: 'dusk' });
+    stroke(muted, [[0.3, 0.4], [0.35, 0.45]], true);
+    assert.equal(run(muted, 10).flatMap(frame => frame.splats).length, 0);
+});
+
+test('switching dye_source applies in place without clearing and preserves the field', () => {
+    const controller = started({ dye_source: 'soft-drops', flow_pattern: 'twin-vortex-orbit', initial_seed: 'dusk' });
+    const reference = started({ dye_source: 'soft-drops', flow_pattern: 'twin-vortex-orbit', initial_seed: 'dusk' });
+    run(controller, 10);
+    run(reference, 10);
+    assert.deepEqual(controller.applyUserProperties(props({ dye_source: 'pointer-only' })), { reset: false });
+    const afterOff = run(controller, 5);
+    const refOff = run(reference, 5);
+    assert.ok(afterOff.every(frame => !frame.clear));
+    assert.deepEqual(afterOff.map(f => f.field), refOff.map(f => f.field));
+    assert.equal(autoSplats(afterOff.slice(30)).length, 0, 'in-flight drops finish within half a second, then none spawn');
+    assert.deepEqual(controller.applyUserProperties(props({ dye_source: 'soft-drops' })), { reset: false });
+    const afterOn = run(controller, 10);
+    assert.ok(afterOn.every(frame => !frame.clear));
+    assert.ok(dropsOf(afterOn, 1 / 60).length > 0, 'drops resume once switched back to soft-drops');
 });
 
 // ---- the pointer ----
@@ -1315,7 +1260,7 @@ test('the rotation order follows the seed', () => {
     assert.deepEqual(order('dusk'), order('dusk'));
 });
 
-test('Auto-Rotate Off, a fixed preset or Blank Start never rotate', () => {
+test('Auto-Rotate Off or a fixed preset never rotate', () => {
     const cases = [
         { initial_seed: 'dusk', auto_rotate: 'off' },
         { initial_seed: 'dusk', flow_pattern: 'gentle-figure-8-drift', auto_rotate: '10m' },
@@ -1329,10 +1274,6 @@ test('Auto-Rotate Off, a fixed preset or Blank Start never rotate', () => {
             assert.equal(controller.getState().nextPreset, null);
         }
     }
-    const blank = started({ flow_pattern: 'blank-start', auto_rotate: '10m', initial_seed: 'dusk' });
-    stroke(blank, [[0.4, 0.5], [0.42, 0.5]]);
-    run(blank, 25 * MINUTE, 0.1);
-    assert.equal(blank.getState().nextPreset, null);
 });
 
 test('live setting changes leave the running evolution untouched', () => {
@@ -1353,524 +1294,3 @@ test('live setting changes leave the running evolution untouched', () => {
     }
 });
 
-// ---- Turbulence: band-limited stochastic forcing ----
-
-const TURBULENCE = { flow_pattern: 'turbulence', initial_seed: 'dusk' };
-const TURBULENCE_RMS = 900;   // RMS forcing at the default vitality, texels/s^2
-
-// Mean-square forcing over the interior, clear of the 0.12 envelope band.
-function interiorMeanSquare (field, aspect = 1.6, n = 12) {
-    let sum = 0;
-    for (let j = 0; j < n; j++)
-        for (let i = 0; i < n; i++) {
-            const [fx, fy] = forcing(field, 0.1 + 0.8 * (i + 0.5) / n, 0.15 + 0.7 * (j + 0.5) / n, aspect);
-            sum += fx * fx + fy * fy;
-        }
-    return sum / (n * n);
-}
-
-test('Turbulence and Lightning are offered separately, outside Random Cycle', () => {
-    assert.deepEqual(PROPERTY_OPTIONS.flow_pattern.slice(-2), ['turbulence', 'lightning']);
-    assert.deepEqual(MANIFEST_PROPERTIES.flow_pattern.options.slice(-2), [
-        { label: 'Turbulence', value: 'turbulence' },
-        { label: 'Lightning', value: 'lightning' },
-    ]);
-    assert.deepEqual(require(path.join(PACKAGE, 'controller.js')).PRESETS, PRESETS);
-    const chosen = new Set();
-    for (let i = 0; i < 60; i++) {
-        const controller = started({ initial_seed: 'seed-' + i, auto_rotate: '10m' });
-        chosen.add(controller.getState().preset);
-        if (i < 6) {
-            for (let k = 0; k < 5; k++) {
-                run(controller, 11 * MINUTE, 0.5);
-                chosen.add(controller.getState().preset);
-            }
-        }
-    }
-    assert.ok(!chosen.has('turbulence'));
-    assert.ok(!chosen.has('lightning'));
-});
-
-test('each Turbulence step carries the regime and at most 20 finite Fourier modes, and no primitives', () => {
-    const controller = started(TURBULENCE);
-    assert.equal(controller.getState().preset, 'turbulence');
-    const frames = run(controller, 5);
-    assert.equal(frames[0].clear, true);
-    assert.ok(frames.slice(1).every(frame => !frame.clear));
-    for (const frame of frames) {
-        assert.deepEqual(Object.keys(frame).sort(), ['clear', 'field', 'splats']);
-        assert.equal(frame.field.regime, 'turbulence');
-        assert.deepEqual(frame.field.primitives, []);
-        assert.ok(frame.field.margin > 0 && frame.field.margin < 0.5);
-        assert.ok(frame.field.modes.length > 0 && frame.field.modes.length <= 20);
-        for (const m of frame.field.modes) {
-            assert.deepEqual(Object.keys(m).sort(), ['ai', 'ar', 'kx', 'ky']);
-            assert.ok(Object.values(m).every(Number.isFinite));
-        }
-    }
-});
-
-test('choosing Turbulence, or leaving it, restarts once and clears', () => {
-    for (const [from, to] of [['random-cycle', 'turbulence'], ['turbulence', 'twin-vortex-orbit'], ['turbulence', 'blank-start']]) {
-        const controller = started({ flow_pattern: from, initial_seed: 'dusk' });
-        run(controller, 5);
-        assert.deepEqual(controller.applyUserProperties(props({ flow_pattern: to })), { reset: true }, `${from} -> ${to}`);
-        const frames = run(controller, 2);
-        assert.equal(frames[0].clear, true);
-        assert.ok(frames.slice(1).every(frame => !frame.clear));
-        assert.equal(frames[1].field.regime, to === 'turbulence' ? 'turbulence' : undefined);
-    }
-});
-
-test('the same seed replays the Turbulence forcing; different seeds diverge', () => {
-    assert.deepEqual(run(started(TURBULENCE), 20), run(started(TURBULENCE), 20));
-    const a = run(started(TURBULENCE), 5).pop().field;
-    const b = run(started({ flow_pattern: 'turbulence', initial_seed: 'dawn' }), 5).pop().field;
-    assert.ok(Math.abs(correlation(sampleGrid(a), sampleGrid(b))) < 0.5);
-    const fresh = [0.11, 0.62];
-    const first = run(started({ flow_pattern: 'turbulence' }, { entropy: () => fresh.shift() }), 5);
-    const second = run(started({ flow_pattern: 'turbulence' }, { entropy: () => 0.93 }), 5);
-    assert.notDeepEqual(first, second);
-});
-
-test('the Turbulence forcing depends on field time only, not on the frame rate', () => {
-    const at = dt => {
-        const controller = started(TURBULENCE);
-        return run(controller, 30, dt).pop().field.modes;
-    };
-    const reference = at(1 / 120);
-    for (const dt of [1 / 60, 1 / 30, 0.1]) {
-        const modes = at(dt);
-        modes.forEach((m, i) => {
-            assert.ok(Math.abs(m.ar - reference[i].ar) < 1e-6 && Math.abs(m.ai - reference[i].ai) < 1e-6, `dt ${dt}`);
-        });
-    }
-});
-
-test('the Turbulence forcing holds its RMS strength, at one length scale', () => {
-    const controller = started(TURBULENCE);
-    let sum = 0;
-    let count = 0;
-    for (let s = 0; s < 600; s += 1) {
-        const field = run(controller, 1, 0.1).pop().field;
-        sum += interiorMeanSquare(field);
-        count++;
-        for (const m of field.modes) {
-            const k = Math.hypot(m.kx, m.ky);
-            assert.ok(k > 2.1 && k < 2.9, `wavenumber ${k.toFixed(2)} cycles per shorter side`);
-        }
-    }
-    const rms = Math.sqrt(sum / count);
-    assert.ok(rms > 0.8 * TURBULENCE_RMS && rms < 1.2 * TURBULENCE_RMS, `RMS forcing ${rms.toFixed(0)} texels/s^2`);
-});
-
-test('the Turbulence forcing decorrelates over a few seconds and never loops', () => {
-    const controller = started(TURBULENCE);
-    const samples = [];   // every 0.5 s over 15 minutes
-    for (let i = 0; i < 1800; i++) samples.push(sampleGrid(run(controller, 0.5, 0.1).pop().field));
-    const meanCorrelation = lag => {
-        let sum = 0;
-        for (let i = 0; i + lag < samples.length; i++) sum += correlation(samples[i], samples[i + lag]);
-        return sum / (samples.length - lag);
-    };
-    const short = meanCorrelation(1);
-    const long = meanCorrelation(16);
-    assert.ok(short > 0.6, `0.5 s apart: correlation ${short.toFixed(2)}`);
-    assert.ok(Math.abs(long) < 0.2, `8 s apart: correlation ${long.toFixed(2)}`);
-    for (let i = 1; i < samples.length; i++)
-        assert.ok(relativeDistance(samples[i], samples[i - 1]) > 0.01, 'keeps changing');
-    // No loop with any period from 20 s to 5 minutes.
-    for (let lag = 40; lag <= 600; lag += 4) {
-        let sum = 0;
-        for (let i = 0; i + lag < samples.length; i++) sum += relativeDistance(samples[i], samples[i + lag]);
-        const mean = sum / (samples.length - lag);
-        assert.ok(mean > 0.5, `repeats every ${lag / 2} s (mean distance ${mean.toFixed(3)})`);
-    }
-});
-
-test('Turbulence differs from every cyclic preset', () => {
-    for (const seed of ['dusk', 'dawn']) {
-        for (const t of [5, 60]) {
-            const turbulent = snapshot('turbulence', t, seed);
-            for (const preset of PRESETS)
-                assert.ok(Math.abs(correlation(turbulent, snapshot(preset, t, seed))) < 0.8, `${preset} (seed ${seed}, t ${t})`);
-        }
-    }
-});
-
-test('the Turbulence forcing reaches the whole interior and calms toward every wall, in landscape and portrait', () => {
-    for (const aspect of [1.6, 0.5625]) {
-        const controller = started(TURBULENCE);
-        controller.setAspect(aspect);
-        const dims = dimsOf(aspect);
-        const n = 10;
-        const peak = new Array(n * n).fill(0);
-        let interior = 0;
-        let wall = 0;
-        let band = 0;
-        let bandSquare = 0;
-        let bandCount = 0;
-        let innerSquare = 0;
-        let innerCount = 0;
-        for (let s = 0; s < 120; s += 2) {
-            const field = run(controller, 2, 0.1).pop().field;
-            for (let j = 0; j < n; j++)
-                for (let i = 0; i < n; i++) {
-                    const u = 0.12 + 0.76 * (i + 0.5) / n;
-                    const v = 0.12 + 0.76 * (j + 0.5) / n;
-                    const f = Math.hypot(...forcing(field, u, v, aspect));
-                    peak[j * n + i] = Math.max(peak[j * n + i], f);
-                    interior = Math.max(interior, f);
-                    if (u > 0.2 / dims[0] && u < 1 - 0.2 / dims[0] && v > 0.2 / dims[1] && v < 1 - 0.2 / dims[1]) {
-                        innerSquare += f * f;
-                        innerCount++;
-                    }
-                }
-            for (let k = 0; k <= 40; k++) {
-                const q = k / 40;
-                const nearU = 0.004 / dims[0];
-                const nearV = 0.004 / dims[1];
-                for (const [u, v] of [[q, nearV], [q, 1 - nearV], [nearU, q], [1 - nearU, q]])
-                    wall = Math.max(wall, Math.hypot(...forcing(field, u, v, aspect)));
-                // Inside Turbulence's wider 0.2 envelope band.
-                for (const d of [0.03, 0.07, 0.1, 0.13, 0.17])
-                    for (const [u, v] of [[q, d / dims[1]], [q, 1 - d / dims[1]], [d / dims[0], q], [1 - d / dims[0], q]]) {
-                        const f = Math.hypot(...forcing(field, u, v, aspect));
-                        band = Math.max(band, f);
-                        bandSquare += f * f;
-                        bandCount++;
-                    }
-            }
-        }
-        assert.ok(Math.min(...peak) > 200, `aspect ${aspect}: weakest point peaks at ${Math.min(...peak).toFixed(0)}`);
-        assert.ok(wall < 0.01 * interior, `aspect ${aspect}: wall ${wall.toFixed(2)} of ${interior.toFixed(0)}`);
-        // The envelope's gradient adds to a random field that peaks anywhere
-        // now and then, so the band's rare peaks may pass the interior's
-        // slightly (about 1.1x over two minutes); on average it is clearly
-        // calmer, with no jet along any wall.
-        assert.ok(band < 1.25 * interior, `aspect ${aspect}: band ${band.toFixed(0)}, interior ${interior.toFixed(0)}`);
-        const ratio = Math.sqrt((bandSquare / bandCount) / (innerSquare / innerCount));
-        assert.ok(ratio < 0.8, `aspect ${aspect}: band RMS ${ratio.toFixed(2)} of the interior's`);
-    }
-});
-
-test('Turbulence keeps sparse soft dye drops with no push, and the pointer stirs as in every pattern', () => {
-    const controller = started(TURBULENCE);
-    const frames = run(controller, 60);
-    const drops = autoSplats(frames);
-    assert.ok(drops.length > 0 && drops.every(splat => splat.source === 'drop' && splat.dx === 0 && splat.dy === 0));
-    const starts = dropsOf(frames, 1 / 60).length;
-    assert.ok(starts > 40 && starts < 75, `${starts} drops in a minute`);
-    stroke(controller, [[0.4, 0.5], [0.42, 0.5]], true);
-    const pointer = pointerSplats(run(controller, 0.1));
-    assert.ok(pointer.length === 1 && pointer[0].dx > 0 && pointer[0].dye > 0);
-});
-
-test('Flow Vitality 0 stops the Turbulence forcing and drops while the pointer still stirs; more vitality forces harder and faster', () => {
-    const still = started(Object.assign({ flow_vitality: 0 }, TURBULENCE));
-    const frames = run(still, 30);
-    assert.ok(frames.every(frame => frame.field.regime === 'turbulence' && frame.field.modes.length === 0));
-    assert.equal(autoSplats(frames).length, 0);
-    stroke(still, [[0.4, 0.5], [0.42, 0.5]]);
-    assert.equal(pointerSplats(run(still, 0.1)).length, 1);
-
-    const measure = vitality => {
-        const controller = started(Object.assign({}, TURBULENCE, { flow_vitality: vitality }));
-        const frames = run(controller, 240, 0.05);
-        const fields = frames.filter((_, i) => i % 10 === 0).map(frame => frame.field);
-        const energy = Math.sqrt(fields.reduce((sum, field) => sum + interiorMeanSquare(field), 0) / fields.length);
-        const grids = fields.map(field => sampleGrid(field));
-        let change = 0;
-        for (let i = 1; i < grids.length; i++) change += 1 - correlation(grids[i], grids[i - 1]);
-        const dye = autoSplats(frames).reduce((sum, splat) => sum + splat.dye, 0);
-        return { energy, change, dye };
-    };
-    const low = measure(20);
-    const mid = measure(45);
-    const high = measure(90);
-    assert.ok(low.energy < mid.energy && mid.energy < high.energy, 'strength');
-    assert.ok(low.change < mid.change && mid.change < high.change, 'tempo');
-    assert.ok(high.dye < 1.2 * mid.dye, 'dye does not wash out the screen');
-});
-
-test('Turbulence freezes under pause and carries on through context recovery and Power Mode changes', () => {
-    const reference = started(TURBULENCE);
-    const expected = run(reference, 10);
-
-    const paused = started(TURBULENCE);
-    const before = run(paused, 5);
-    paused.setPaused(true);
-    assert.ok(run(paused, 10).every(frame => frame.splats.length === 0 && !frame.clear));
-    paused.setPaused(false);
-    assert.deepEqual(before.concat(run(paused, 5)), expected);
-
-    const lost = started(TURBULENCE);
-    run(lost, 5);
-    lost.setContextLost(true);
-    run(lost, 3);
-    assert.equal(lost.contextRestored(), true);
-    const restored = lost.step(1 / 60);
-    assert.equal(restored.clear, true);
-    assert.deepEqual(restored.field, expected[300].field, 'the forcing continues, it does not restart');
-    assert.equal(lost.getState().preset, 'turbulence');
-
-    const switched = started(TURBULENCE);
-    run(switched, 5);
-    assert.deepEqual(switched.applyUserProperties(props({ power_mode: 'eco' })), { reset: false });
-    assert.deepEqual(run(switched, 5), expected.slice(300));
-});
-
-test('Turbulence drops carry twice the preset dye, placed and timed exactly as in the presets', () => {
-    // Filaments read darker than the presets' smooth dye; twice the dye
-    // levels the on-screen brightness (habit-visible look, measured in the
-    // browser). Placement, size, hue and timing draw the same numbers.
-    const turbulent = dropsOf(run(started(TURBULENCE), 30), 1 / 60);
-    const preset = dropsOf(run(started({ flow_pattern: 'twin-vortex-orbit', initial_seed: 'dusk' }), 30), 1 / 60);
-    assert.ok(turbulent.length > 10);
-    assert.equal(turbulent.length, preset.length);
-    turbulent.forEach((drop, i) => {
-        const twin = preset[i];
-        assert.deepEqual([drop.x, drop.y, drop.sigma, drop.hue, drop.first, drop.last],
-            [twin.x, twin.y, twin.sigma, twin.hue, twin.first, twin.last]);
-        assert.ok(Math.abs(drop.total - 2 * twin.total) < 1e-12, `drop ${i}: ${drop.total} vs ${twin.total}`);
-    });
-});
-
-// ---- Lightning: only the branched discharge may carry automatic momentum ----
-
-const LIGHTNING = { flow_pattern: 'lightning', initial_seed: 'dusk' };
-const strikesOf = frames => frames.flatMap(frame => frame.strikes || []);
-
-test('Lightning preserves the exact Turbulence background and adds one-shot coupled paths', () => {
-    for (const aspect of [1.6, 0.625]) {
-        const controller = started(LIGHTNING);
-        const plain = started(TURBULENCE);
-        controller.setAspect(aspect);
-        plain.setAspect(aspect);
-        assert.equal(controller.getState().preset, 'lightning');
-        const shots = [];
-        for (let i = 0; i < 600; i++) {
-            const { strikes, ...background } = controller.step(0.05);
-            assert.deepEqual(background, plain.step(0.05));
-            assert.ok(background.splats.every(s => s.source === 'drop' && !s.dx && !s.dy));
-            if (!strikes.length) continue;
-            assert.equal(strikes.length, 1);
-            if (shots.length) assert.ok(i - shots.at(-1) >= 80 && i - shots.at(-1) <= 180);
-            shots.push(i);
-            const [bolt] = strikes;
-            assert.equal(bolt.source, 'auto');
-            assert.ok(bolt.dye > 0 && bolt.push > 0 && bolt.hue >= 0 && bolt.hue <= 1);
-            const [trunk, ...branches] = bolt.paths;
-            assert.ok(branches.length >= 3 && branches.length <= 5);
-            for (const path of bolt.paths) {
-                assert.ok(path.gain > 0 && path.gain <= 1);
-                assert.ok(path.points.flat().every(v => Number.isFinite(v) && v >= 0 && v <= 1));
-                const [x, y] = path.points[0];
-                const [u, v] = path.points.at(-1);
-                assert.ok(path.points.some(([a, b]) => Math.abs((a - x) * (v - y) - (b - y) * (u - x)) > 1e-5));
-                if (path !== trunk) {
-                    assert.ok(path.gain < trunk.gain);
-                    assert.ok(trunk.points.some(([a, b]) => a === x && b === y));
-                }
-            }
-        }
-        assert.ok(shots.length >= 4);
-    }
-});
-
-test('Lightning replays every solver command at 20, 30, 60 and 120 Hz, including jitter and live power changes', () => {
-    function commands (times, changePower = false) {
-        const c = started({ ...LIGHTNING, power_mode: 'high' });
-        const steps = [];
-        for (const now of times) {
-            if (changePower && now === 2000) c.applyUserProperties({ power_mode: 'eco' });
-            if (changePower && now === 5000) c.applyUserProperties({ power_mode: 'balanced' });
-            const frame = c.tick(now);
-            if (!frame) continue;
-            const { following = [], ...first } = frame;
-            steps.push(first, ...following);
-        }
-        return steps;
-    }
-    const reference = commands(streamAt(60, 12));
-    assert.equal(reference.length, 721);
-    assert.ok(strikesOf(reference).length >= 2);
-    for (const hz of [20, 30, 120]) assert.deepEqual(commands(streamAt(hz, 12)), reference);
-    assert.deepEqual(commands(jittered(60, 12)), reference);
-    assert.deepEqual(commands(streamAt(120, 12), true), reference);
-});
-
-test('Lightning automatic timing scales with vitality, independently of clicks and step size', () => {
-    function schedule (vitality, dt, click = false, seed = 'dusk') {
-        const c = started({ ...LIGHTNING, initial_seed: seed, flow_vitality: vitality });
-        const events = [];
-        for (let i = 1; i <= Math.round(60 / dt); i++) {
-            if (click && i % 100 === 0) c.click(0.4, 0.7);
-            for (const bolt of c.step(dt).strikes)
-                if (bolt.source === 'auto') events.push({ time: i * dt, bolt });
-        }
-        return events;
-    }
-    const normal = schedule(45, 1 / 60);
-    assert.ok(normal.length > 5);
-    assert.deepEqual(schedule(0, 0.1), []);
-    assert.deepEqual(schedule(45, 1 / 60, true), normal);
-    assert.notDeepEqual(schedule(45, 1 / 60, false, 'storm'), normal);
-    for (const rate of [30, 120]) {
-        const replay = schedule(45, 1 / rate);
-        assert.equal(replay.length, normal.length);
-        replay.forEach(({ time, bolt }, i) => {
-            assert.deepEqual(bolt, normal[i].bolt);
-            assert.ok(Math.abs(time - normal[i].time) <= 1 / 30);
-        });
-    }
-    const fast = schedule(90, 1 / 60);
-    assert.ok(fast.length > normal.length);
-    normal.forEach(({ time, bolt }, i) => {
-        assert.deepEqual(fast[i].bolt, bolt);
-        assert.ok(Math.abs(time / 2 - fast[i].time) < 1 / 60);
-    });
-});
-
-test('a press fires once from the click even at zero vitality, respecting Mouse Interaction', () => {
-    for (const mouse_mode of ['hover-drag', 'drag-only', 'off']) {
-        const c = started({ ...LIGHTNING, flow_vitality: 0, mouse_mode });
-        c.click(0, 1);
-        const frame = c.step(0);
-        assert.equal(frame.strikes.length, mouse_mode === 'off' ? 0 : 1);
-        if (frame.strikes.length) {
-            const [bolt] = frame.strikes;
-            assert.equal(bolt.source, 'click');
-            assert.deepEqual(bolt.paths[0].points[0], [0, 1]);
-            assert.ok(bolt.dye > 0 && bolt.push > 0);
-        }
-        c.pointer({ x: 0.3, y: 0.4, down: true });
-        c.pointer({ x: 0.4, y: 0.4, down: true });
-        const next = run(c, 1);
-        assert.equal(strikesOf(next).length, 0);
-        assert.equal(pointerSplats(next).length, mouse_mode === 'off' ? 0 : 1);
-    }
-});
-
-test('Lightning drops pending presses across pause and loss, preserving the automatic stream', () => {
-    const c = started(LIGHTNING);
-    const ref = started(LIGHTNING);
-    for (const controller of [c, ref]) run(controller, 1);
-    c.click(0.3, 0.4);
-    c.setPaused(true);
-    c.setDocumentHidden(true);
-    c.setContextLost(true);
-    c.setPaused(false);
-    c.click(0.2, 0.1);
-    assert.equal(c.contextRestored(), true);
-    assert.equal(c.tick(50000), null);
-    assert.deepEqual(strikesOf(run(c, 10)), []);
-    c.setDocumentHidden(false);
-    const restored = c.tick(60000);
-    assert.equal(restored.clear, true);
-    assert.equal(restored.dt, 0);
-    assert.deepEqual(restored.strikes, []);
-    const resumed = run(c, 20);
-    assert.ok(resumed.every(frame => !frame.clear));
-    assert.deepEqual(strikesOf(resumed), strikesOf(run(ref, 20)));
-    c.click(0.5, 0.6);
-    c.applyUserProperties({ flow_pattern: 'turbulence' });
-    assert.deepEqual(c.step(0.05), started(TURBULENCE).step(0.05));
-    c.applyUserProperties(LIGHTNING);
-    assert.deepEqual(run(c, 5), run(started(LIGHTNING), 5));
-});
-
-test('Lightning keeps intentional low host frame intervals and jitter on the same solver timeline', () => {
-    function replay (hz, fps) {
-        const c = started({ ...LIGHTNING, power_mode: 'high' });
-        c.applyGeneralProperties({ fps });
-        const frames = tickStream(c, jittered(hz, 12));
-        return frames.flatMap(({ now, following = [], ...first }) => [first, ...following]);
-    }
-    const reference = replay(60, 60);
-    assert.equal(reference.length, 721);
-    for (const fps of [1, 5, 10]) {
-        for (const hz of [60, 120, 144]) {
-            const actual = replay(hz, fps);
-            assert.equal(actual.length, reference.length, `${fps} FPS at ${hz} Hz`);
-            assert.deepEqual(actual, reference);
-        }
-    }
-});
-
-test('Lightning redraws immediately on ordinary resume even after a paused DPR change', () => {
-    for (const pause of ['setPaused', 'setDocumentHidden']) {
-        const c = started(LIGHTNING);
-        c.tick(0);
-        const before = c.tick(1000 / 60);
-        c[pause](true);
-        c.applyUserProperties({ power_mode: 'eco' });
-        assert.equal(c.tick(3000), null);
-        c[pause](false);
-        const resume = c.tick(5000);
-        assert.ok(resume);
-        assert.equal(resume.dt, 0);
-        assert.equal(resume.clear, false);
-        assert.deepEqual(resume.field, before.field);
-        assert.deepEqual(resume.strikes, []);
-        assert.equal(c.tick(5016.66), null);
-        assert.equal(c.tick(5033.33).following.length, 1);
-    }
-});
-
-// Exercise the actual solver's draw scheduling without a browser. Record
-// point draws into the two fields and the canvas. Pixel checks remain manual.
-test('Lightning presents a full flash once even when a host frame spans its entire lifetime', () => {
-    const window = {};
-    require('node:vm').runInNewContext(fs.readFileSync(path.join(PACKAGE, 'solver.js'), 'utf8'), { window });
-    const noop = () => {};
-    const draws = [];
-    let target, color;
-    const gl = {
-        drawingBufferWidth: 480, drawingBufferHeight: 300,
-        bindFramebuffer (_, fbo) { target = fbo; },
-        uniform3fv (_, rgb) { color = rgb[0]; },
-        drawArrays () { draws.push({ target, color }); },
-        getParameter: () => 256, createBuffer: noop, deleteShader: noop, enable: noop, disable: noop,
-        viewport: noop, bindBuffer: noop, bufferData: noop, vertexAttribPointer: noop, blendFunc: noop,
-        uniform1i: noop, uniform1f: noop, uniform2f: noop, uniform4fv: noop,
-    };
-    const buffer = (width, height) => ({ width, height, fbo: width, attach: noop });
-    const gpu = {
-        gl, ext: { supportLinearFiltering: true }, compileShader: noop, createTextureAsync: noop,
-        program: () => ({ bind: noop, uniforms: {} }), bindQuad: noop, blit: noop,
-        getResolution: size => ({ width: size, height: size }),
-        createFBO: buffer,
-        createDoubleFBO: (w, h) => ({ width: w, height: h, read: buffer(w, h), write: buffer(w, h), swap: noop }),
-    };
-    function firstFlash (fps) {
-        const c = started({ ...LIGHTNING, flow_vitality: 0 });
-        c.applyGeneralProperties({ fps });
-        const solver = window.FluidFlow.solver.create(gpu, c.getState().profile);
-        function render (ms) {
-            const frame = c.tick(ms);
-            draws.length = 0;
-            for (const cmd of [frame, ...(frame.following || [])]) {
-                solver.step(cmd.dt, cmd.field);
-                solver.discharge(cmd.strikes);
-            }
-            solver.flash([1, 1, 1]);
-        }
-        render(0);
-        c.click(0.4, 0.3);
-        render(1000 / fps);
-        assert.deepEqual(draws.map(d => d.target), [128, 768, null, null]);
-        const peak = draws[2].color;
-        assert.ok(peak > 0);
-        render(1000 / fps + Math.max(50, 1000 / fps));
-        // At <=5 FPS the second picture is already past the physical pulse.
-        if (fps <= 5) assert.equal(draws.length, 0);
-        else {
-            assert.deepEqual(draws.map(d => d.target), [null, null]);
-            assert.ok(draws[0].color > 0 && draws[0].color < peak);
-        }
-        return peak;
-    }
-    const peak = firstFlash(60);
-    for (const fps of [1, 2, 3, 5, 10, 30]) assert.equal(firstFlash(fps), peak);
-});
