@@ -18,11 +18,17 @@
  *   lightning-only   lightning discharges and pointer strokes only; no
  *                    automatic background drops
  *
+ * Lightning Frequency (`lightning_frequency`, 0-100, default 50) sets the
+ * automatic strike cadence on its own clock: 50 keeps the reference cadence
+ * (first strike after 1-3 s, then every 4-9 s), 100 doubles it, 25 halves it
+ * and 0 stops automatic strikes. Flow Vitality never changes it, and it never
+ * changes the flow, the drops or click-triggered strikes.
+ *
  * Interface (createController({ entropy }), entropy defaulting to Math.random
  * and used only to draw a fresh seed when initial_seed is empty):
  *   applyUserProperties(properties) -> { reset }
  *       Changing initial_seed or dye_source restarts the evolution; every other
- *       setting changes in place, power_mode included. Bad values are clamped
+ *       setting changes in place, power_mode and lightning_frequency included. Bad values are clamped
  *       or ignored.
  *   applyGeneralProperties(properties) -> { hostFps, effectiveFps }
  *   setPaused(paused), setDocumentHidden(hidden), setContextLost(lost)
@@ -61,6 +67,7 @@
     const DEFAULTS = {
         color_palette: 'rose-dusk',
         dye_source: 'drops-lightning',
+        lightning_frequency: 50,
         initial_seed: '',
         flow_vitality: 45,
         mouse_mode: 'hover-drag',
@@ -106,7 +113,10 @@
         dye: 2,
     };
 
+    const SLIDERS = ['flow_vitality', 'lightning_frequency'];
+
     const DEFAULT_VITALITY = DEFAULTS.flow_vitality;
+    const DEFAULT_LIGHTNING_FREQUENCY = DEFAULTS.lightning_frequency;
     const MAX_STEP = 0.1;
     const TICK_MAX_DT = 1 / 30;
     const LIGHTNING_STEP = 1 / 60;
@@ -148,7 +158,7 @@
     }
 
     function normalizeSetting (name, raw) {
-        if (name === 'flow_vitality') {
+        if (SLIDERS.indexOf(name) >= 0) {
             if (raw === null || raw === '' || typeof raw === 'boolean' || typeof raw === 'object')
                 return undefined;
             const number = Number(raw);
@@ -308,11 +318,17 @@
             return { source: origin ? 'click' : 'auto', paths, hue: 0.72 + 0.28 * random(), dye: 0.95, push: 95 };
         }
 
-        function discharges (dt, e) {
+        // Automatic strikes run on their own clock, paced by Lightning
+        // Frequency alone, so Flow Vitality never shifts them.
+        function strikeRate () {
+            return settings.lightning_frequency / DEFAULT_LIGHTNING_FREQUENCY;
+        }
+
+        function discharges (dt) {
             const state = lightning;
             const strikes = state.clicks.map(origin => strike(state.click, origin));
             state.clicks.length = 0;
-            state.clock += dt * e;
+            state.clock += dt * strikeRate();
             if (state.clock >= state.next) {
                 strikes.push(strike(state.auto));
                 state.next += 4 + 5 * state.auto();
@@ -443,7 +459,7 @@
             const dropRate = hasDrops() && e > 0 ? DROPS.rate * smoothstep(0, 0.25, e) : 0;
             replenish(splats, dt, dropRate);
             const frame = { clear, field: { margin: TURBULENCE.margin, primitives: [], regime: TURBULENCE_ID, modes }, splats };
-            if (lightning) frame.strikes = discharges(dt, e);
+            if (lightning) frame.strikes = discharges(dt);
             return frame;
         }
 

@@ -9,7 +9,7 @@
 | 层级 | 回答的问题 | 现有实现 | 常见扩展方向 |
 | --- | --- | --- | --- |
 | **1. 介质（Medium）** | 画面中的“物质”是什么、是否守恒？ | • **开放耗散染料**：连续单渐变（density + hue），自然衰减（`DENSITY_DISSIPATION: 0.12`，半衰期约 5.8 s），需持续注入<br>• **守恒相分离颜料**：双色不混溶、不衰减、不混灰，靠质量反馈调节总量，无需常规注入 | 粒子/尘埃、烟雾/温度浮力场、反应扩散纹样 |
-| **2. 染料注入（Dye Source）**<br>原生动力 A | 物质以何种节奏与形状进入？ | • **柔和随机滴墨**（`soft-drops`）：稀疏、宽而柔、渐入，**不带动量**<br>• **闪电事件注入**（`lightning`）：间歇/点击触发，沿分支路径**耦合染料、动量冲击与瞬时闪光**<br>• **仅鼠标注入**（`pointer-only`）：无自动注入，仅响应指针<br>• **无常规注入**：守恒介质（如 `Fluid Drift`） | 边缘渗入、雨滴涟漪、周期性圆环、中心涌泉 |
+| **2. 染料注入（Dye Source）**<br>原生动力 A | 物质以何种节奏与形状进入？ | • **柔和随机滴墨**（`soft-drops`）：稀疏、宽而柔、渐入，**不带动量**<br>• **闪电事件注入**（`lightning`）：间歇/点击触发，沿分支路径**耦合染料、动量冲击与瞬时闪光**；自动触发频率由 `lightning_frequency` 独立控制，不随 `flow_vitality` 变化<br>• **仅鼠标注入**（`pointer-only`）：无自动注入，仅响应指针<br>• **无常规注入**：守恒介质（如 `Fluid Drift`） | 边缘渗入、雨滴涟漪、周期性圆环、中心涌泉 |
 | **3. 速度扰动（Forcing）**<br>原生动力 B | 流体整体如何被推动？ | • **结构化解析流场**：涡旋、剪切、环流、双环流、多节点模态等，宏观结构清晰，支持定时轮换与交叉淡入<br>• **随机傅里叶强迫**：多模态 + OU 随机过程，无固定宏观图案，各向同性撕扯<br>• **事件脉冲扰动**：由闪电等瞬间事件带入的局部速度冲击 | 慢速随机漫游、热对流浮力、阵风/潮汐脉冲、无背景扰动 |
 | **4. 动力学体制（Regime）** | 流体本身有多“稠”、多“急”？ | • **平静阻尼态**：强线性阻尼（`VELOCITY_DISSIPATION: 0.5`）、强迫 `30`、`CURL: 8`<br>• **强迫耗散湍流态**：低线性阻尼（`0.12`）、强迫 `900`、显式粘性 `1.5`、MacCormack 平流、1.5× 压力迭代 | 粘稠油墨态、超低阻尼惯性态 |
 | **5. 表现与运行（横切层）** | 如何着色、交互与控制能效？ | `Color Palette`、渲染器（`Silk Dye` / `Marbling Display`）、`Initial Seed`、`Flow Vitality`、`Mouse Interaction`、`Power Mode` | 新着色器、新调色板（不作为分类依据） |
@@ -36,6 +36,7 @@
    - 所有正式壁纸的 `project.json` 控件按以下标准顺序排列（不适用的项直接省略）：
      1. `color_palette`（Color Palette）
      2. `dye_source`（Dye Source，仅开放介质）
+        - 注入专属参数紧随 `dye_source`（如 `Fluid Storm` 的 `lightning_frequency`，Lightning Frequency），仅在相关注入选项下生效，并用 `condition` 在其他选项下隐藏
      3. `flow_pattern`（Flow Pattern，仅存在多种扰动时）
      4. `initial_seed`（Initial Seed）
      5. `flow_vitality`（Flow Vitality）
@@ -49,7 +50,7 @@
 | 目录 | 标题 | 介质 | 动力学体制 | 染料注入（`dye_source`） | 速度扰动（`flow_pattern`） | 控件数 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `wallpapers/fluid-flow` | Fluid Flow | 开放耗散染料（Silk Dye） | 平静阻尼态 | `soft-drops`（默认）/ `pointer-only` | `random-cycle`（默认）+ 5 个平静解析流场 | 8 |
-| `wallpapers/fluid-storm` | Fluid Storm | 开放耗散染料（Silk Dye） | 强迫耗散湍流态 | `soft-drops` / `drops-lightning`（默认）/ `lightning-only` | 固定为高速随机湍流（暂不设单选项控件） | 6 |
+| `wallpapers/fluid-storm` | Fluid Storm | 开放耗散染料（Silk Dye） | 强迫耗散湍流态 | `soft-drops` / `drops-lightning`（默认）/ `lightning-only`，另设 `lightning_frequency` 独立调节自动闪电频率 | 固定为高速随机湍流（暂不设单选项控件） | 7 |
 | `wallpapers/fluid-drift` | Fluid Drift | 守恒双色相分离（Marbling） | 平静阻尼态 | 无（守恒介质） | `random-cycle`（默认）+ 4 个平静解析流场 | 10 |
 | `wallpapers/fluid-baseline` | Fluid Baseline | 冻结的 Stage 1 上游基线 | 上游默认 | 不参与分类扩展 | 不参与分类扩展 | 0 |
 
