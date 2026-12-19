@@ -1,0 +1,72 @@
+{
+  "title": "Fluid Vorticity",
+  "type": "web",
+  "file": "index.html",
+  "description": "Live periodic 2D turbulence. Cool clockwise, warm counterclockwise. Inspect signed vorticity, speed or enstrophy density with optional contours and a calibrated scale. WebGL 2 with floating point render targets required.",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "color_palette": {
+        "order": 0, "text": "Color Palette", "type": "combo", "value": "tide",
+        "options": [
+          { "label": "Glacier & Amber", "value": "tide" },
+          { "label": "Jade & Rose", "value": "jade" },
+          { "label": "Blue & Red on Ivory", "value": "paper" }
+        ]
+      },
+      "initial_seed": {
+        "order": 1, "text": "Initial Seed", "type": "textinput", "value": ""
+      },
+      "flow_vitality": {
+        "order": 2, "text": "Flow Vitality", "type": "slider", "min": 0, "max": 100, "step": 1, "value": 50
+      },
+      "mouse_mode": {
+        "order": 3, "text": "Mouse Interaction", "type": "combo", "value": "hover-drag",
+        "options": [
+          { "label": "Hover + Drag", "value": "hover-drag" },
+          { "label": "Drag Only", "value": "drag-only" },
+          { "label": "Off", "value": "off" }
+        ]
+      },
+      "field": {
+        "order": 4, "text": "Field", "type": "combo", "value": "vorticity",
+        "options": [
+          { "label": "Signed Vorticity", "value": "vorticity" },
+          { "label": "Speed", "value": "speed" },
+          { "label": "Enstrophy Density", "value": "enstrophy" }
+        ]
+      },
+      "forcing_scale": {
+        "order": 5, "text": "Forcing Scale", "type": "combo", "value": "medium",
+        "options": [
+          { "label": "Large", "value": "large" },
+          { "label": "Medium", "value": "medium" },
+          { "label": "Small", "value": "small" }
+        ]
+      },
+      "viscosity": {
+        "order": 6, "text": "Viscosity (10⁻⁶ L²/s)", "type": "slider", "min": 1, "max": 100, "step": 1, "value": 1
+      },
+      "drag": {
+        "order": 7, "text": "Linear Drag (0.01/s)", "type": "slider", "min": 1, "max": 50, "step": 1, "value": 2
+      },
+      "color_range": {
+        "order": 8, "text": "Color Range (%)", "type": "slider", "min": 20, "max": 300, "step": 1, "value": 100
+      },
+      "contours": {
+        "order": 9, "text": "Contour Lines", "type": "bool", "value": false
+      },
+      "color_bar": {
+        "order": 10, "text": "Color Bar", "type": "bool", "value": false
+      },
+      "power_mode": {
+        "order": 11, "text": "Power Mode", "type": "combo", "value": "balanced",
+        "options": [
+          { "label": "Eco", "value": "eco" },
+          { "label": "Balanced", "value": "balanced" },
+          { "label": "High", "value": "high" }
+        ]
+      }
+    }
+  }
+}
