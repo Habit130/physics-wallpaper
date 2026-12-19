@@ -48,6 +48,28 @@
             if (i % 4 < 2) check('projection', v, 0, 1e-5);
         });
 
+        // Both wave numbers nonzero, with unequal physical wavelengths.
+        // The transverse wave has zero self-advection in the continuum.
+        const kx = 2*tau/x, ky = -tau/y;
+        const length = Math.hypot(kx,ky);
+        const wave = (i,j) => 0.02 * Math.sin(tau*(2*i/w - j/h) + 0.4) / length;
+        for (const transverse of [false, true]) {
+            const [a,b] = transverse ? [-ky,kx] : [kx,ky];
+            upload((i,j) => a*wave(i,j), (i,j) => b*wave(i,j));
+            solver.step(settings, dt);
+            const result = read(solver.velocity);
+            const decay = transverse ? Math.exp(-dt*(0.2 + 50e-6*length**2)) : 0;
+            const name = transverse ? 'oblique shear' : 'oblique projection';
+            for (let j = 0; j < h; j++) {
+                for (let i = 0; i < w; i++) {
+                    const p = 4 * (i + j*w);
+                    const expected = wave(i,j) * decay;
+                    check(name, result[p], a*expected, 1e-5);
+                    check(name, result[p+1], b*expected, 1e-5);
+                }
+            }
+        }
+
         // Exact transverse shear: (u,v) = (A sin(4πy/Ly), 0).
         const k = 2 * tau / y;
         upload((i,j) => 0.05 * Math.sin(2*tau*j/h), () => 0);
