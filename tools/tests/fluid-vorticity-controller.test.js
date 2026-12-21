@@ -12,7 +12,11 @@ test('manifest and controller agree on order, defaults, bounds and options', () 
     Object.entries(properties).forEach(([key, prop], i) => {
         assert.equal(prop.order, i);
         assert.equal(prop.value, settings[key]);
-        if (prop.type === 'slider') assert.deepEqual(options[key], [prop.value, prop.min, prop.max]);
+        if (prop.type === 'slider') {
+            assert.deepEqual(options[key], [prop.value, prop.min, prop.max]);
+            assert.equal(prop.step, 1);
+            assert.equal(prop.fraction, false);
+        }
         if (prop.type === 'combo')
             assert.deepEqual(new Set(prop.options.map(o => o.value)), new Set(options[key]));
     });
@@ -128,4 +132,87 @@ test('packed velocity is transverse at both signs of k, band limited and RMS nor
             assert.ok(Math.abs(Math.sqrt(power/40)-1) < 0.06);
         }
     }
+});
+
+test('createGPU probes RG32F renderability and main shell stays dark and silent without WebGL 2', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const pkg = path.join(__dirname, '..', '..', 'wallpapers', 'fluid-vorticity');
+
+    const sandbox = { Vortex: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(pkg, 'gl.js'), 'utf8'), sandbox);
+
+    // Incomplete RG32F framebuffer returns null and disposes probe resources.
+    let deletedFbo = 0;
+    let deletedTex = 0;
+    const incompleteGl = {
+        FRAMEBUFFER_COMPLETE: 0x8cd5,
+        isContextLost: () => false,
+        getExtension: name => (name === 'EXT_color_buffer_float' ? {} : null),
+        createTexture: () => ({}),
+        bindTexture () {},
+        texParameteri () {},
+        texStorage2D () {},
+        createFramebuffer: () => ({}),
+        bindFramebuffer () {},
+        framebufferTexture2D () {},
+        checkFramebufferStatus: () => 0,
+        deleteFramebuffer () { deletedFbo++; },
+        deleteTexture () { deletedTex++; },
+    };
+    assert.equal(sandbox.Vortex.createGPU({ getContext: () => incompleteGl }), null);
+    assert.equal(deletedFbo, 1);
+    assert.equal(deletedTex, 1);
+
+    // Page shell starts when readyState is already complete and stays silent when GPU is null.
+    let errors = 0;
+    let timeoutCallback = null;
+    const rafQueue = new Map();
+    let nextRaf = 1;
+    const canvasListeners = {};
+    const canvas = {
+        width: 800,
+        height: 500,
+        clientWidth: 800,
+        clientHeight: 500,
+        getContext: () => null,
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 500 }),
+        addEventListener (type, fn) { canvasListeners[type] = fn; },
+    };
+    const legend = { hidden: true };
+    const window = {
+        console: { error () { errors++; } },
+        devicePixelRatio: 1,
+        document: {
+            hidden: false,
+            readyState: 'complete',
+            querySelector: () => canvas,
+            getElementById: () => legend,
+            addEventListener () {},
+        },
+        setTimeout (fn) { timeoutCallback = fn; return 1; },
+        requestAnimationFrame (fn) {
+            const id = nextRaf++;
+            rafQueue.set(id, fn);
+            return id;
+        },
+        cancelAnimationFrame (id) { rafQueue.delete(id); },
+        addEventListener () {},
+    };
+    window.window = window;
+    window.globalThis = window;
+
+    for (const script of ['host-bridge.js', 'controller.js', 'gl.js', 'main.js'])
+        vm.runInNewContext(fs.readFileSync(path.join(pkg, script), 'utf8'), window);
+
+    assert.equal(typeof timeoutCallback, 'function');
+    timeoutCallback();
+    assert.equal(rafQueue.size, 1);
+
+    const [[, frameFn]] = [...rafQueue.entries()];
+    rafQueue.clear();
+    frameFn(1000);
+    assert.equal(errors, 0);
+    assert.equal(rafQueue.size, 0);
 });

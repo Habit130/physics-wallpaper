@@ -20,8 +20,9 @@ the same pinned upstream commit as `fluid-baseline`.
   palettes and Silk Dye renderer without a build step (they remain under the
   `window.FluidFlow` namespace inside each isolated page).
 - `controller.js`, `main.js`, `index.html` and `project.json` are tailored to
-  `Fluid Storm`'s six-control turbulent interface (`dye_source`: `soft-drops`,
-  `drops-lightning`, `lightning-only`).
+  `Fluid Storm`'s seven-control turbulent interface (`dye_source`: `soft-drops`,
+  `drops-lightning`, `lightning-only`, plus `lightning_frequency` for the
+  automatic strike cadence).
 - `preview.jpg` is a 640x320 live WebGL capture of `Fluid Storm` (`drops-lightning`,
   `aurora` palette, seed `storm-7`) showing turbulent filaments and a branched
   lightning discharge so it is visually distinct from `Fluid Flow` and

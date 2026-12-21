@@ -18,7 +18,7 @@
         "order": 1, "text": "Initial Seed", "type": "textinput", "value": ""
       },
       "flow_vitality": {
-        "order": 2, "text": "Flow Vitality", "type": "slider", "min": 0, "max": 100, "step": 1, "value": 50
+        "order": 2, "text": "Flow Vitality", "type": "slider", "min": 0, "max": 100, "step": 1, "fraction": false, "value": 50
       },
       "mouse_mode": {
         "order": 3, "text": "Mouse Interaction", "type": "combo", "value": "hover-drag",
@@ -45,13 +45,13 @@
         ]
       },
       "viscosity": {
-        "order": 6, "text": "Viscosity (10⁻⁶ L²/s)", "type": "slider", "min": 1, "max": 100, "step": 1, "value": 1
+        "order": 6, "text": "Viscosity (10⁻⁶ L²/s)", "type": "slider", "min": 1, "max": 100, "step": 1, "fraction": false, "value": 1
       },
       "drag": {
-        "order": 7, "text": "Linear Drag (0.01/s)", "type": "slider", "min": 1, "max": 50, "step": 1, "value": 2
+        "order": 7, "text": "Linear Drag (0.01/s)", "type": "slider", "min": 1, "max": 50, "step": 1, "fraction": false, "value": 2
       },
       "color_range": {
-        "order": 8, "text": "Color Range (%)", "type": "slider", "min": 20, "max": 300, "step": 1, "value": 100
+        "order": 8, "text": "Color Range (%)", "type": "slider", "min": 20, "max": 300, "step": 1, "fraction": false, "value": 100
       },
       "contours": {
         "order": 9, "text": "Contour Lines", "type": "bool", "value": false

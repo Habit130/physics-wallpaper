@@ -138,6 +138,7 @@ SOFTWARE.
         `));
         gl.deleteShader(vertex);
         const buffer = gl.createBuffer();
+        const scaledColor = new Float32Array(3);
         const u = program.uniforms;
         function draw (points, target, sigma, push, rgb) {
             const w = target ? target.width : gl.drawingBufferWidth;
@@ -152,8 +153,11 @@ SOFTWARE.
             // Normalize by the Gaussian line integral, independent of the
             // vertex count or the target's resolution.
             const scale = 1 / (sigma * Math.sqrt(Math.PI));
+            scaledColor[0] = rgb[0] * scale;
+            scaledColor[1] = rgb[1] * scale;
+            scaledColor[2] = rgb[2] * scale;
             gl.uniform1f(u.push, push * scale);
-            gl.uniform3fv(u.color, rgb.map(c => c * scale));
+            gl.uniform3fv(u.color, scaledColor);
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE);
             gl.drawArrays(gl.POINTS, 0, points.length / 4);

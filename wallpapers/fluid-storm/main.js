@@ -29,7 +29,12 @@
     const RENDERER_ID = 'silk-dye';
 
     const controller = FluidFlow.controller.createController();
-    controller.setDocumentHidden(document.hidden);
+    // The initial document.hidden snapshot is deliberately not seeded: a
+    // desktop wallpaper WebView reports hidden=true for the whole time it is
+    // displayed on the desktop (an occluded background window that never
+    // fires visibilitychange), which would pause the page forever. Hidden
+    // still pauses through visibilitychange events, until the host connects;
+    // after that the host's setPaused is the authority (see below).
 
     let running = false;
     let rafId = null;
@@ -199,6 +204,11 @@
         applyUserProperties (properties) {
             controller.applyUserProperties(properties);
             running = true;
+            // The host is present from its first delivery on: its setPaused
+            // is the pause authority, so a desktop WebView's permanently
+            // hidden report must not keep the wallpaper paused.
+            controller.setDocumentHidden(false);
+            onPauseChange();
         },
         applyGeneralProperties (properties) {
             controller.applyGeneralProperties(properties);
@@ -210,7 +220,7 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-        controller.setDocumentHidden(document.hidden);
+        controller.setDocumentHidden(document.hidden && !FluidFlow.host.delivered);
         onPauseChange();
     });
 
@@ -218,6 +228,7 @@
         event.preventDefault();
         controller.setContextLost(true);
         cancelScheduled();
+        buttonDown = false;
         // Drop the stale GPU references without disposing them: the context
         // is gone, so delete calls on it cannot be assumed to work.
         gpu = null;

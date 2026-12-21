@@ -236,6 +236,8 @@ SOFTWARE.
             gpu.blit(bloom);
         }
 
+        const stopBuffer = new Float32Array(12);
+
         function render (fields, palette) {
             const dye = fields.dye;
             const dithering = fields.dithering;
@@ -243,6 +245,12 @@ SOFTWARE.
 
             const width = gl.drawingBufferWidth;
             const height = gl.drawingBufferHeight;
+            for (let i = 0; i < 4; i++) {
+                const stop = palette.gradient[i];
+                stopBuffer[i * 3] = stop[0];
+                stopBuffer[i * 3 + 1] = stop[1];
+                stopBuffer[i * 3 + 2] = stop[2];
+            }
             const u = displayProgram.uniforms;
             displayProgram.bind();
             gl.uniform2f(u.texelSize, dye.texelSizeX, dye.texelSizeY);
@@ -251,7 +259,7 @@ SOFTWARE.
             gl.uniform1i(u.uDithering, dithering.attach(2));
             gl.uniform2f(u.ditherScale, width / dithering.width, height / dithering.height);
             gl.uniform3fv(u.base, palette.base);
-            gl.uniform3fv(u.stops, [].concat.apply([], palette.gradient));
+            gl.uniform3fv(u.stops, stopBuffer);
             gl.uniform3fv(u.glowTint, palette.glow);
             gl.uniform3fv(u.specularTint, palette.specular);
             gl.uniform1f(u.exposure, LOOK.EXPOSURE);

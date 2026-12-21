@@ -781,3 +781,83 @@ test('Lightning presents a full flash once even when a host frame spans its enti
     const peak = firstFlash(60);
     for (const fps of [1, 2, 3, 5, 10, 30]) assert.equal(firstFlash(fps), peak);
 });
+
+test('Fluid Storm page shell ignores permanent desktop WebView hidden state once the host connects', () => {
+    const vm = require('node:vm');
+    const docListeners = {};
+    const rafQueue = new Map();
+    let nextRaf = 1;
+    let stepped = 0;
+
+    const canvas = {
+        width: 800,
+        height: 500,
+        clientWidth: 800,
+        clientHeight: 500,
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 500 }),
+        addEventListener () {},
+    };
+    const document = {
+        hidden: true,
+        readyState: 'complete',
+        getElementsByTagName: () => [canvas],
+        addEventListener (type, fn) { docListeners[type] = fn; },
+    };
+    const window = {
+        document,
+        devicePixelRatio: 1,
+        setTimeout: () => 1,
+        requestAnimationFrame (fn) {
+            const id = nextRaf++;
+            rafQueue.set(id, fn);
+            return id;
+        },
+        cancelAnimationFrame (id) { rafQueue.delete(id); },
+        addEventListener () {},
+    };
+    window.window = window;
+    window.globalThis = window;
+
+    for (const script of ['host-bridge.js', 'controller.js', 'palettes.js'])
+        vm.runInNewContext(fs.readFileSync(path.join(PACKAGE, script), 'utf8'), window);
+
+    window.FluidFlow.gl = {
+        create: () => ({
+            gl: { drawingBufferWidth: 800, drawingBufferHeight: 500 },
+            resizeCanvas: () => false,
+        }),
+    };
+    window.FluidFlow.solver = {
+        create: () => ({
+            fields: {},
+            setQuality () {},
+            resize () {},
+            clear () {},
+            splat () {},
+            discharge () {},
+            flash () {},
+            step () { stepped++; },
+        }),
+    };
+    window.FluidFlow.renderers = {
+        create: () => ({ setQuality: () => false, resize () {}, update () {}, render () {} }),
+    };
+
+    vm.runInNewContext(fs.readFileSync(path.join(PACKAGE, 'main.js'), 'utf8'), window);
+    assert.equal(rafQueue.size, 1);
+
+    docListeners.visibilitychange();
+    assert.equal(rafQueue.size, 0);
+
+    window.wallpaperPropertyListener.applyUserProperties({ flow_vitality: { value: 60 } });
+    assert.equal(rafQueue.size, 1);
+    docListeners.visibilitychange();
+    assert.equal(rafQueue.size, 1);
+
+    for (const now of [1000, 1020]) {
+        const entries = [...rafQueue.entries()];
+        rafQueue.clear();
+        for (const [, fn] of entries) fn(now);
+    }
+    assert.ok(stepped >= 1);
+});

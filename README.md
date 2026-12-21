@@ -2,7 +2,18 @@
 
 基于开源 WebGL Fluid Simulation 开发实时 GPU 物理仿真网页壁纸，供 WallpaperMachine 加载，并长期维护和扩展仿真算法、可视化效果及性能配置。
 
+## 壁纸包
+
+仓库下 `wallpapers/` 中每个目录均为完全自包含、离线可运行的 Wallpaper Engine `web` 格式壁纸包：
+
+- `wallpapers/fluid-flow`（**Fluid Flow**）：平静阻尼态开放耗散染料（Silk Dye），支持正交的注入源与 5 类解析流场轮换。
+- `wallpapers/fluid-storm`（**Fluid Storm**）：强迫耗散湍流态开放耗散染料（Silk Dye），支持滴墨与分支闪电事件注入及独立自动闪电频率控制。
+- `wallpapers/fluid-drift`（**Fluid Drift**）：守恒双色相分离颜料（Marbling），双色不混灰、不衰减，支持 4 类循环流场与材质参数调节。
+- `wallpapers/fluid-vorticity`（**Fluid Vorticity**）：无染料二维周期受迫湍流谱求解器，直接显示带标定色标与等值线的涡量、速率或拟能密度场。
+- `wallpapers/fluid-baseline`（**Fluid Baseline**）：冻结的 Stage 1 上游基线包。
+
+## 文档
+
 - 分类基准：[docs/taxonomy.md](docs/taxonomy.md)（后续新增壁纸、注入方式、扰动方式与配置项需遵循该规范）
 - 构建与验证：[docs/build.md](docs/build.md)
-
-计划的 GitHub 仓库(是否已连接以 `git remote -v` 为准):https://github.com/habit130/physics-wallpaper
+- GitHub 仓库：https://github.com/Habit130/physics-wallpaper

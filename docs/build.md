@@ -93,7 +93,7 @@ Fluid Flow (it has no `?debug=1` and no panel):
    - `wallpaperPropertyListener.setPaused(true)`, then `setPaused(false)`. Switching to a hidden tab and back. Pass: while paused or hidden the picture freezes with no console errors and pointer movement does nothing; on resume it continues from the same picture with no time jump, and the pointer stirs again.
    - Simulated context loss from the console: `const loseExt = document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); loseExt.loseContext();` (use `'webgl'` if the page fell back to WebGL 1). Pass: rendering halts cleanly, the canvas stays dark with no overlay and no console errors. Then `loseExt.restoreContext();`. Pass: the fluid rebuilds and resumes with the same settings, palette and flow pattern, still no overlay and no console errors.
 5. Legacy `visual_mode` payloads, delivered from the console with `wallpaperPropertyListener.applyUserProperties({ visual_mode: { value: 'particle-trails' } })` (then `'liquid-ripples'`, then `'silk-dye'`). Pass:
-   - Silk Dye keeps running without a restart, a clear or any interruption, and the seven settings are unchanged;
+   - Silk Dye keeps running without a restart, a clear or any interruption, and the eight settings are unchanged;
    - `color_palette` switches still fade in place afterwards;
    - resizing the window leaves no console errors.
 6. Stop the server.
