@@ -1,9 +1,20 @@
+// Fluid Vorticity: Simulation State Controller.
 // All distances are in short sides L. Time is in simulation seconds.
+//
+// Implements the repository-wide Simulation State Controller contract
+// (applyUserProperties, applyGeneralProperties, three-source pause setters,
+// contextRestored, setAspect, pointer, tick, getState) over the shared
+// WallpaperControllerCore kernel while retaining its legacy method aliases
+// (`apply`, `cap`, `resetClock`, `takeRestart`, `takeImpulse`) and fixed-hz
+// spectral step timing.
+
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object') module.exports = factory();
-    else root.Vortex.controller = factory();
-})(globalThis, function () {
+    if (typeof module === 'object' && module.exports)
+        module.exports = factory(require('./controller-core.js'));
+    else
+        (root.Vortex = root.Vortex || {}).controller = factory(root.WallpaperControllerCore);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (core) {
     'use strict';
 
     const options = {
@@ -20,11 +31,43 @@
         color_bar: false,
         power_mode: ['balanced', 'eco', 'high'],
     };
-    const profiles = {
-        eco:      { short: 128, hz: 30, dpr: 1 },
-        balanced: { short: 256, hz: 60, dpr: 1.5 },
-        high:     { short: 512, hz: 60, dpr: 2 },
+
+    const PROPERTY_OPTIONS = {
+        color_palette: ['tide', 'jade', 'paper'],
+        mouse_mode: ['hover-drag', 'drag-only', 'off'],
+        field: ['vorticity', 'speed', 'enstrophy'],
+        forcing_scale: ['large', 'medium', 'small'],
+        power_mode: ['eco', 'balanced', 'high'],
     };
+
+    const SLIDERS = {
+        flow_vitality: [0, 100],
+        viscosity: [1, 100],
+        drag: [1, 50],
+        color_range: [20, 300],
+    };
+
+    const BOOLS = ['contours', 'color_bar'];
+
+    const DEFAULTS = {};
+    for (const [key, spec] of Object.entries(options))
+        DEFAULTS[key] = Array.isArray(spec) ? spec[0] : spec;
+
+    const SCHEMA = {
+        combos: PROPERTY_OPTIONS,
+        sliders: SLIDERS,
+        bools: BOOLS,
+        texts: ['initial_seed'],
+    };
+
+    const POWER_PROFILES = {
+        eco:      { short: 128, hz: 30, dpr: 1, fpsCap: 30, maxDpr: 1 },
+        balanced: { short: 256, hz: 60, dpr: 1.5, fpsCap: 60, maxDpr: 1.5 },
+        high:     { short: 512, hz: 60, dpr: 2, fpsCap: 60, maxDpr: 2 },
+    };
+    const profiles = POWER_PROFILES;
+
+    const { hashSeed, seededRandom, applyProperties } = core;
 
     function grid (aspect, mode) {
         const { short } = profiles[mode];
@@ -35,52 +78,30 @@
             : { w: short, h: long, x: 1, y: ratio };
     }
 
-    function createController () {
-        const settings = {};
-        for (const [key, spec] of Object.entries(options))
-            settings[key] = Array.isArray(spec) ? spec[0] : spec;
+    function createController (opts) {
+        const entropy = (opts && opts.entropy) || Math.random;
+        const settings = Object.assign({}, DEFAULTS);
 
-        let seed = String(Math.random());
-        let hostFps = 0;
+        let seed = String(entropy());
+        let currentAspect = 1.6;
+        let hostFps = null;
         let last = null;
         let debt = 0;
         let nextFrame = 0;
         let previous = null;
         let impulse = null;
         let restart = true;
+        let hostPaused = false;
+        let documentHidden = false;
+        let contextLost = false;
 
-        function apply (properties) {
-            for (const [key, spec] of Object.entries(options)) {
-                const value = properties?.[key]?.value;
-                if (value == null) continue;
-                let next = value;
-                if (key === 'initial_seed' && typeof next === 'string') next = next.trim();
-                if (Array.isArray(spec)) {
-                    if (typeof spec[0] === 'number') {
-                        if (typeof next === 'string' && next.trim()) next = Number(next);
-                        if (!Number.isFinite(next)) continue;
-                        next = Math.max(spec[1], Math.min(spec[2], Math.round(next)));
-                    } else if (!spec.includes(value)) continue;
-                } else if (typeof value !== typeof spec) continue;
-                if (settings[key] === next) continue;
-                settings[key] = next;
-                if (key === 'initial_seed') {
-                    seed = next || String(Math.random());
-                    restart = true;
-                }
-                if (key === 'mouse_mode' || key === 'initial_seed') previous = impulse = null;
-                if (key === 'power_mode' || key === 'initial_seed') resetClock();
-            }
+        function effectivePaused () {
+            return hostPaused || documentHidden || contextLost;
         }
 
-        function cap (properties) {
-            let fps = properties?.fps;
-            if (typeof fps === 'object' && fps) fps = fps.value;
-            if (fps === false || fps === null) fps = 0;
-            if (typeof fps === 'string' && fps.trim()) fps = Number(fps);
-            if (!Number.isFinite(fps) || fps < 0 || fps === hostFps) return;
-            hostFps = fps;
-            resetClock();
+        function effectiveFps () {
+            const hz = profiles[settings.power_mode].hz;
+            return hostFps ? Math.min(hostFps, hz) : hz;
         }
 
         function resetClock () {
@@ -89,23 +110,97 @@
             previous = impulse = null;
         }
 
+        function syncPause (wasPaused) {
+            const isPaused = effectivePaused();
+            if (isPaused && !wasPaused) previous = impulse = null;
+            if (!isPaused && wasPaused) resetClock();
+            return isPaused;
+        }
+
+        function setPaused (paused) {
+            const was = effectivePaused();
+            hostPaused = !!paused;
+            return syncPause(was);
+        }
+
+        function setDocumentHidden (hidden) {
+            const was = effectivePaused();
+            documentHidden = !!hidden;
+            return syncPause(was);
+        }
+
+        function setContextLost (lost) {
+            const was = effectivePaused();
+            contextLost = !!lost;
+            return syncPause(was);
+        }
+
+        function contextRestored () {
+            if (!contextLost) return false;
+            const was = effectivePaused();
+            contextLost = false;
+            restart = true;
+            syncPause(was);
+            return true;
+        }
+
+        function setAspect (aspect) {
+            const value = Number(aspect);
+            if (!Number.isFinite(value) || value <= 0) return;
+            currentAspect = Math.min(5, Math.max(0.2, value));
+        }
+
+        function applyUserProperties (properties) {
+            let reset = false;
+            applyProperties(SCHEMA, settings, properties, (key, next) => {
+                if (key === 'initial_seed') {
+                    seed = next || String(entropy());
+                    restart = true;
+                    reset = true;
+                }
+                if (key === 'mouse_mode' || key === 'initial_seed') previous = impulse = null;
+                if (key === 'power_mode' || key === 'initial_seed') resetClock();
+            });
+            return { reset };
+        }
+
+        function applyGeneralProperties (properties) {
+            const before = hostFps;
+            if (properties && typeof properties === 'object' &&
+                    Object.prototype.hasOwnProperty.call(properties, 'fps')) {
+                let raw = properties.fps;
+                if (raw !== null && typeof raw === 'object' && 'value' in raw) raw = raw.value;
+                if (raw === null || raw === false) hostFps = null;
+                else if (typeof raw === 'number' || typeof raw === 'string') {
+                    const fps = typeof raw === 'string' && raw.trim() === '' ? NaN : Number(raw);
+                    if (Number.isFinite(fps) && fps > 0) hostFps = fps;
+                    else if (fps === 0) hostFps = null;
+                }
+            }
+            if (hostFps !== before) resetClock();
+            return { hostFps, effectiveFps: effectiveFps() };
+        }
+
         // Only advance whole steps. Drop excessive backlog after a stalled frame.
         function tick (now) {
+            if (effectivePaused()) return null;
+            const nowMs = Number(now);
+            if (!Number.isFinite(nowMs)) return null;
             const hz = profiles[settings.power_mode].hz;
-            const fps = Math.min(hostFps || hz, hz);
-            if (last === null) {
-                last = now;
-                nextFrame = now + 1000 / fps;
+            const fps = effectiveFps();
+            if (last === null || nowMs < last) {
+                last = nowMs;
+                nextFrame = nowMs + 1000 / fps;
                 return { steps: 0, dt: 1 / hz };
             }
-            const elapsed = (now - last) / 1000;
+            const elapsed = (nowMs - last) / 1000;
             if (fps < hz) {
-                if (now + 0.5 < nextFrame) return null;
+                if (nowMs + 0.5 < nextFrame) return null;
                 nextFrame += 1000 / fps;
-                if (nextFrame <= now) nextFrame = now + 1000 / fps;
+                if (nextFrame <= nowMs) nextFrame = nowMs + 1000 / fps;
             }
             debt += Math.min(elapsed * hz, 4);
-            last = now;
+            last = nowMs;
             const steps = Math.min(4, Math.floor(debt + 0.05));
             if (!steps) return null;
             debt -= steps;
@@ -113,13 +208,20 @@
         }
 
         function pointer (sample, aspect) {
+            if (effectivePaused()) {
+                previous = null;
+                return;
+            }
             const prev = previous;
-            previous = sample;
+            previous = sample || null;
             if (!sample || !prev || settings.mouse_mode === 'off' ||
                     (!sample.down && settings.mouse_mode === 'drag-only')) return;
-            const dx = (sample.x - prev.x) * Math.max(1, aspect);
-            const dy = (sample.y - prev.y) * Math.max(1, 1 / aspect);
-            if (Math.hypot(dx, dy) > 0.15) return;
+            const ratio = Number.isFinite(Number(aspect)) && Number(aspect) > 0
+                ? Number(aspect)
+                : currentAspect;
+            const dx = (sample.x - prev.x) * Math.max(1, ratio);
+            const dy = (sample.y - prev.y) * Math.max(1, 1 / ratio);
+            if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) > 0.15) return;
             const gain = sample.down ? 2 : 0.55;
             const u = (impulse?.[2] || 0) + gain * dx;
             const v = (impulse?.[3] || 0) + gain * dy;
@@ -127,8 +229,35 @@
             impulse = [sample.x, sample.y, u / divisor, v / divisor];
         }
 
+        function getState () {
+            return {
+                settings: Object.assign({}, settings),
+                seed,
+                profile: Object.assign({}, profiles[settings.power_mode]),
+                hostFps,
+                effectiveFps: effectiveFps(),
+                paused: effectivePaused(),
+                hostPaused,
+                documentHidden,
+                contextLost,
+            };
+        }
+
         return {
-            settings, apply, cap, resetClock, tick, pointer,
+            settings,
+            apply: applyUserProperties,
+            applyUserProperties,
+            cap: applyGeneralProperties,
+            applyGeneralProperties,
+            setPaused,
+            setDocumentHidden,
+            setContextLost,
+            contextRestored,
+            setAspect,
+            resetClock,
+            tick,
+            pointer,
+            getState,
             get seed () { return seed; },
             takeRestart () { const flag = restart; restart = false; return flag; },
             takeImpulse () { const result = impulse; impulse = null; return result; },
@@ -139,16 +268,7 @@
     // DFT coefficients of the complex signal u + i v, with DC at (32,32).
     const SIZE = 64;
     function spectrum (seed, domain) {
-        let state = 2166136261;
-        for (let i = 0; i < seed.length; i++)
-            state = Math.imul(state ^ seed.charCodeAt(i), 16777619);
-        function random () {
-            state = (state + 0x6D2B79F5) | 0;
-            let t = Math.imul(state ^ (state >>> 15), 1 | state);
-            t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        }
-
+        const random = seededRandom(hashSeed(seed));
         const data = new Float32Array(SIZE * SIZE * 2);
         const center = (SIZE + 1) * SIZE;
         let band;
@@ -179,7 +299,7 @@
         }
 
         // Exact OU transition with a 1.4 s correlation time. Independent
-        // complex Gaussian coefficients have E[|z|²] = 1 before weighting.
+        // complex Gaussian coefficients have E[|z|^2] = 1 before weighting.
         function sample (scale, dt, rms) {
             const fresh = band !== scale;
             if (fresh) configure(scale);
@@ -204,5 +324,18 @@
         }
         return sample;
     }
-    return { options, profiles, grid, createController, spectrum, SIZE };
+
+    return {
+        options,
+        profiles,
+        PROPERTY_OPTIONS,
+        SLIDERS,
+        BOOLS,
+        DEFAULTS,
+        POWER_PROFILES,
+        grid,
+        createController,
+        spectrum,
+        SIZE,
+    };
 });

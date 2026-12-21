@@ -18,70 +18,11 @@ const { createHostBridge } = require(path.join(PACKAGE, 'host-bridge.js'));
 const manifest = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'project.json'), 'utf8'));
 const MANIFEST_PROPERTIES = manifest.general.properties;
 
-const PI = Math.PI;
+const { dimsOf, forcing, sampleGrid, norm, correlation } = require('./helpers/driving-field.js');
 const TURBULENCE = { dye_source: 'soft-drops', initial_seed: 'dusk' };
 const LIGHTNING = { dye_source: 'drops-lightning', initial_seed: 'dusk' };
 const LIGHTNING_ONLY = { dye_source: 'lightning-only', initial_seed: 'dusk' };
 const TURBULENCE_RMS = 900;
-
-function dimsOf (aspect) {
-    return aspect >= 1 ? [aspect, 1] : [1, 1 / aspect];
-}
-
-function edge (d, margin) {
-    const t = Math.min(1, Math.max(0, d / margin));
-    return t * t * t * (t * (t * 6 - 15) + 10);
-}
-
-function psiAt (field, u, v, dims) {
-    const px = (u - 0.5) * dims[0];
-    const py = (v - 0.5) * dims[1];
-    const win = Math.sin(PI * u) * Math.sin(PI * v);
-    let total = 0;
-    for (const p of field.primitives) {
-        if (p.kind === 'gauss') total += p.amplitude * Math.exp(-((px - p.x) ** 2 + (py - p.y) ** 2) / (p.size * p.size));
-        else if (p.kind === 'mode') total += p.amplitude * Math.sin(p.m * PI * u) * Math.sin(p.n * PI * v) * win;
-        else if (p.kind === 'ring') {
-            const dx = px - p.x;
-            const dy = py - p.y;
-            const r = Math.hypot(dx, dy);
-            const phi = Math.atan2(dy, dx);
-            const [a3, p3, a5, p5] = p.waves;
-            const R = p.radius * (1 + a3 * Math.sin(3 * phi + p3) + a5 * Math.sin(5 * phi + p5));
-            total += p.amplitude * p.width * (Math.tanh((r - R) / p.width) - 1);
-        } else if (p.kind === 'gyre') {
-            const X = p.vertical ? v : u;
-            const Y = p.vertical ? u : v;
-            const s = 2 * X;
-            total += p.amplitude * Math.sin(PI * (p.e * s * s + (1 - 2 * p.e) * s)) * Math.sin(PI * Y) * win;
-        }
-    }
-    for (const m of field.modes || []) {
-        const phase = 2 * PI * (m.kx * px + m.ky * py);
-        total += m.ar * Math.cos(phase) - m.ai * Math.sin(phase);
-    }
-    const wallX = Math.min(u, 1 - u) * dims[0];
-    const wallY = Math.min(v, 1 - v) * dims[1];
-    return total * edge(wallX, field.margin) * edge(wallY, field.margin);
-}
-
-function forcing (field, u, v, aspect = 1.6) {
-    const dims = dimsOf(aspect);
-    const eps = 1 / 256;
-    const du = eps / dims[0];
-    const dv = eps / dims[1];
-    const dpdx = (psiAt(field, u + du, v, dims) - psiAt(field, u - du, v, dims)) / (2 * eps);
-    const dpdy = (psiAt(field, u, v + dv, dims) - psiAt(field, u, v - dv, dims)) / (2 * eps);
-    return [dpdy, -dpdx];
-}
-
-function sampleGrid (field, aspect = 1.6, n = 12) {
-    const out = [];
-    for (let j = 0; j < n; j++)
-        for (let i = 0; i < n; i++)
-            out.push(...forcing(field, (i + 0.5) / n, (j + 0.5) / n, aspect));
-    return out;
-}
 
 function interiorMeanSquare (field, aspect = 1.6, n = 12) {
     let sum = 0;
@@ -93,14 +34,7 @@ function interiorMeanSquare (field, aspect = 1.6, n = 12) {
     return sum / (n * n);
 }
 
-const norm = values => Math.sqrt(values.reduce((sum, x) => sum + x * x, 0));
 const relativeDistance = (a, b) => norm(a.map((x, i) => x - b[i])) / (Math.max(norm(a), norm(b)) || 1);
-
-function correlation (a, b) {
-    let dot = 0;
-    for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
-    return dot / ((norm(a) * norm(b)) || 1);
-}
 
 function props (values) {
     return Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value }]));
@@ -190,14 +124,16 @@ test('the manifest declares exactly the seven Fluid Storm controls in taxonomy o
     assert.equal(frequency.condition, "dye_source.value != 'soft-drops'");
 });
 
-test('the shared engine modules stay byte-identical to Fluid Flow', () => {
-    for (const file of ['gl.js', 'host-bridge.js', 'palettes.js', 'renderers.js', 'silk-dye.js', 'solver.js']) {
+test('the shared engine modules stay byte-identical to Fluid Flow while Lightning brush stays Storm-only', () => {
+    for (const file of ['controller-core.js', 'gl.js', 'host-bridge.js', 'page-shell.js', 'palettes.js', 'renderers.js', 'silk-dye.js', 'solver.js']) {
         assert.deepEqual(
             fs.readFileSync(path.join(PACKAGE, file)),
             fs.readFileSync(path.join(FLOW_PACKAGE, file)),
             file,
         );
     }
+    assert.equal(fs.existsSync(path.join(PACKAGE, 'lightning.js')), true);
+    assert.equal(fs.existsSync(path.join(FLOW_PACKAGE, 'lightning.js')), false);
 });
 
 test('changing initial_seed or dye_source restarts; every other setting updates in place', () => {
@@ -730,7 +666,10 @@ test('Lightning redraws immediately on ordinary resume even after a paused DPR c
 // point draws into the two fields and the canvas. Pixel checks remain manual.
 test('Lightning presents a full flash once even when a host frame spans its entire lifetime', () => {
     const window = {};
-    require('node:vm').runInNewContext(fs.readFileSync(path.join(PACKAGE, 'solver.js'), 'utf8'), { window });
+    window.window = window;
+    window.globalThis = window;
+    require('node:vm').runInNewContext(fs.readFileSync(path.join(PACKAGE, 'lightning.js'), 'utf8'), window);
+    require('node:vm').runInNewContext(fs.readFileSync(path.join(PACKAGE, 'solver.js'), 'utf8'), window);
     const noop = () => {};
     const draws = [];
     let target, color;
@@ -754,7 +693,7 @@ test('Lightning presents a full flash once even when a host frame spans its enti
     function firstFlash (fps) {
         const c = started({ ...LIGHTNING, flow_vitality: 0, lightning_frequency: 0 });
         c.applyGeneralProperties({ fps });
-        const solver = window.FluidFlow.solver.create(gpu, c.getState().profile);
+        const solver = window.SilkEngine.solver.create(gpu, c.getState().profile);
         function render (ms) {
             const frame = c.tick(ms);
             draws.length = 0;
@@ -782,12 +721,15 @@ test('Lightning presents a full flash once even when a host frame spans its enti
     for (const fps of [1, 2, 3, 5, 10, 30]) assert.equal(firstFlash(fps), peak);
 });
 
-test('Fluid Storm page shell ignores permanent desktop WebView hidden state once the host connects', () => {
+test('Fluid Storm page shell ignores permanent desktop WebView hidden state once the host connects and resets drag on loss', () => {
     const vm = require('node:vm');
     const docListeners = {};
+    const winListeners = {};
+    const canvasListeners = {};
     const rafQueue = new Map();
     let nextRaf = 1;
     let stepped = 0;
+    let lastSplats = [];
 
     const canvas = {
         width: 800,
@@ -795,7 +737,7 @@ test('Fluid Storm page shell ignores permanent desktop WebView hidden state once
         clientWidth: 800,
         clientHeight: 500,
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 500 }),
-        addEventListener () {},
+        addEventListener (type, fn) { canvasListeners[type] = fn; },
     };
     const document = {
         hidden: true,
@@ -813,33 +755,36 @@ test('Fluid Storm page shell ignores permanent desktop WebView hidden state once
             return id;
         },
         cancelAnimationFrame (id) { rafQueue.delete(id); },
-        addEventListener () {},
+        addEventListener (type, fn) { winListeners[type] = fn; },
     };
     window.window = window;
     window.globalThis = window;
 
-    for (const script of ['host-bridge.js', 'controller.js', 'palettes.js'])
+    for (const script of ['host-bridge.js', 'controller-core.js', 'controller.js', 'palettes.js', 'page-shell.js'])
         vm.runInNewContext(fs.readFileSync(path.join(PACKAGE, script), 'utf8'), window);
 
-    window.FluidFlow.gl = {
+    assert.equal(typeof window.FluidStorm.controller.createController, 'function');
+    assert.equal(window.FluidFlow, undefined);
+
+    window.WallpaperGL = {
         create: () => ({
             gl: { drawingBufferWidth: 800, drawingBufferHeight: 500 },
             resizeCanvas: () => false,
         }),
     };
-    window.FluidFlow.solver = {
+    window.SilkEngine.solver = {
         create: () => ({
             fields: {},
             setQuality () {},
             resize () {},
             clear () {},
-            splat () {},
+            splat (list) { lastSplats = list; },
             discharge () {},
             flash () {},
             step () { stepped++; },
         }),
     };
-    window.FluidFlow.renderers = {
+    window.SilkEngine.renderers = {
         create: () => ({ setQuality: () => false, resize () {}, update () {}, render () {} }),
     };
 
@@ -849,7 +794,7 @@ test('Fluid Storm page shell ignores permanent desktop WebView hidden state once
     docListeners.visibilitychange();
     assert.equal(rafQueue.size, 0);
 
-    window.wallpaperPropertyListener.applyUserProperties({ flow_vitality: { value: 60 } });
+    window.wallpaperPropertyListener.applyUserProperties({ flow_vitality: { value: 60 }, mouse_mode: { value: 'drag-only' } });
     assert.equal(rafQueue.size, 1);
     docListeners.visibilitychange();
     assert.equal(rafQueue.size, 1);
@@ -860,4 +805,15 @@ test('Fluid Storm page shell ignores permanent desktop WebView hidden state once
         for (const [, fn] of entries) fn(now);
     }
     assert.ok(stepped >= 1);
+
+    winListeners.mousedown({ button: 0, clientX: 200, clientY: 250 });
+    canvasListeners.webglcontextlost({ preventDefault () {} });
+    assert.equal(rafQueue.size, 0);
+    canvasListeners.webglcontextrestored();
+    assert.equal(rafQueue.size, 1);
+    winListeners.mousemove({ clientX: 260, clientY: 250 });
+    winListeners.mousemove({ clientX: 320, clientY: 250 });
+    lastSplats = [];
+    for (const [, fn] of [...rafQueue.entries()]) fn(2000);
+    assert.equal(lastSplats.filter(s => s.source === 'pointer').length, 0);
 });

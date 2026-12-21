@@ -30,8 +30,11 @@ and the host controls are the ones habit accepted on the ticket #18
 prototype (Candidate B, Immiscible Dual-Phase Liquid Marbling).
 
 - **Layout**: plain scripts loaded in order by `index.html` (no modules,
-  bundler or build step): `host-bridge.js`, `controller.js`, `palettes.js`,
-  `gl.js`, `solver.js`, `medium.js`, `display.js`, `main.js`.
+  bundler or build step): `host-bridge.js`, `controller-core.js`,
+  `controller.js`, `palettes.js`, `gl.js`, `solver.js`, `medium.js`,
+  `display.js`, `page-shell.js`, `main.js` (`host-bridge.js`,
+  `controller-core.js`, `gl.js` and `page-shell.js` are synchronized from
+  `shared/` via `tools/sync_shared.py`).
 - **Simulation State Controller** (`controller.js`, new): pure JavaScript with
   no WebGL. Seeded generators; four cyclic disturbance patterns (Twin-Vortex
   Reversal, Tidal Shear Drift, Breeze Sweeps, Multi-Cell Breathing) and

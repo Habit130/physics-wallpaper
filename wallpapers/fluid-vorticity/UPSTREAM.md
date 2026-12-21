@@ -7,10 +7,11 @@ License: MIT (see `LICENSE`, copied unchanged from upstream)
 
 Fluid Vorticity is a self-contained WebGL 2 wallpaper. The full-screen
 rendering and framebuffer helpers in `gl.js` derive from upstream script.js
-via Fluid Drift and retain the MIT notice. The HTML shell and synchronous
-host bridge are adapted from Fluid Drift. No upstream dye, confinement,
-post-processing or external assets are loaded. The preview is a 1024×576
-capture of this solver (Balanced, seed `kelvin`, step 1800, aspect 16:9).
+via Fluid Drift and retain the MIT notice. `host-bridge.js`,
+`controller-core.js` and `page-shell.js` are synchronized from `shared/` via
+`tools/sync_shared.py`. No upstream dye, confinement, post-processing or
+external assets are loaded. The preview is a 1024×576 capture of this solver
+(Balanced, seed `kelvin`, step 1800, aspect 16:9).
 
 ## Model
 

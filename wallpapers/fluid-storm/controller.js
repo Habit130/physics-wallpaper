@@ -6,10 +6,8 @@
  * and its selectable dye sources; the shared GPU solver only carries out what
  * it returns.
  *
- * Attached under `window.FluidFlow.controller` in the browser so the package
- * can reuse byte-identical copies of the shared engine modules (`gl.js`,
- * `host-bridge.js`, `palettes.js`, `renderers.js`, `silk-dye.js`, `solver.js`)
- * inside its isolated page without a build step.
+ * Attached under `window.FluidStorm.controller` in the browser and pairs with
+ * the neutral `SilkEngine` / `WallpaperGL` / `WallpaperShell` shared modules.
  *
  * Dye sources (`dye_source`):
  *   soft-drops       sparse, wide, soft, dye-only drops scaled for turbulence
@@ -47,12 +45,11 @@
  */
 
 (function (root, factory) {
-    const api = factory();
     if (typeof module === 'object' && module.exports)
-        module.exports = api;
+        module.exports = factory(require('./controller-core.js'));
     else
-        (root.FluidFlow = root.FluidFlow || {}).controller = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+        (root.FluidStorm = root.FluidStorm || {}).controller = factory(root.WallpaperControllerCore);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (core) {
     'use strict';
 
     const TURBULENCE_ID = 'turbulence';
@@ -113,7 +110,16 @@
         dye: 2,
     };
 
-    const SLIDERS = ['flow_vitality', 'lightning_frequency'];
+    const SLIDERS = {
+        flow_vitality: [0, 100],
+        lightning_frequency: [0, 100],
+    };
+
+    const SCHEMA = {
+        combos: PROPERTY_OPTIONS,
+        sliders: SLIDERS,
+        texts: ['initial_seed'],
+    };
 
     const DEFAULT_VITALITY = DEFAULTS.flow_vitality;
     const DEFAULT_LIGHTNING_FREQUENCY = DEFAULTS.lightning_frequency;
@@ -122,26 +128,7 @@
     const LIGHTNING_STEP = 1 / 60;
     const TWO_PI = Math.PI * 2;
 
-    // 32-bit FNV-1a hash of a seed string.
-    function hashSeed (text) {
-        let hash = 2166136261;
-        for (let i = 0; i < text.length; i++) {
-            hash ^= text.charCodeAt(i);
-            hash = Math.imul(hash, 16777619);
-        }
-        return hash >>> 0;
-    }
-
-    // mulberry32: a small, fast, seedable generator of floats in [0, 1).
-    function seededRandom (seed) {
-        let state = seed >>> 0;
-        return function () {
-            state = (state + 0x6D2B79F5) | 0;
-            let t = Math.imul(state ^ (state >>> 15), 1 | state);
-            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
-    }
+    const { hashSeed, seededRandom, applyProperties, createLifecycle } = core;
 
     function fold (value) {
         const m = ((value % 2) + 2) % 2;
@@ -155,24 +142,6 @@
     function smoothstep (edge0, edge1, value) {
         const t = clamp01((value - edge0) / (edge1 - edge0));
         return t * t * (3 - 2 * t);
-    }
-
-    function normalizeSetting (name, raw) {
-        if (SLIDERS.indexOf(name) >= 0) {
-            if (raw === null || raw === '' || typeof raw === 'boolean' || typeof raw === 'object')
-                return undefined;
-            const number = Number(raw);
-            if (!Number.isFinite(number)) return undefined;
-            return Math.round(Math.min(100, Math.max(0, number)));
-        }
-        if (name === 'initial_seed') {
-            if (raw === null || raw === undefined || typeof raw === 'object') return undefined;
-            return String(raw).trim();
-        }
-        const options = PROPERTY_OPTIONS[name];
-        if (!options) return undefined;
-        const value = String(raw);
-        return options.indexOf(value) >= 0 ? value : undefined;
     }
 
     function createController (options) {
@@ -195,12 +164,25 @@
         let turbulence;
         let lightning;
         let lastPointer = null;
-        let hostFps = null;
-        let lastTickMs = null;
-        let nextTickDue = null;
-        let hostPaused = false;
-        let documentHidden = false;
-        let contextLost = false;
+
+        const lifecycle = createLifecycle({
+            getProfileFpsCap: () => POWER_PROFILES[settings.power_mode].fpsCap,
+            onPauseEnter () {
+                lastPointer = null;
+                pending = [];
+                if (lightning) lightning.clicks.length = 0;
+            },
+            onContextRestored () {
+                clearNext = true;
+            },
+            anchorTickMs (lastTickMs) {
+                return lightning ? lastTickMs - 1000 * lightning.remainder : lastTickMs;
+            },
+            runTimedStep (elapsed, interval) {
+                return timedStep(elapsed, interval);
+            },
+        });
+        const { effectivePaused } = lifecycle;
 
         function hasDrops () {
             return settings.dye_source !== 'lightning-only';
@@ -473,97 +455,12 @@
 
         function applyUserProperties (properties) {
             let reset = false;
-            if (!properties || typeof properties !== 'object') return { reset };
-            for (const name of Object.keys(DEFAULTS)) {
-                if (!Object.prototype.hasOwnProperty.call(properties, name)) continue;
-                const entry = properties[name];
-                const raw = entry !== null && typeof entry === 'object' && 'value' in entry ? entry.value : entry;
-                const value = normalizeSetting(name, raw);
-                if (value === undefined || value === settings[name]) continue;
-                settings[name] = value;
+            applyProperties(SCHEMA, settings, properties, name => {
                 if (RESTARTING.indexOf(name) >= 0) reset = true;
-                if (name === 'power_mode') retimeGate();
-            }
+                if (name === 'power_mode') lifecycle.retimeGate();
+            });
             if (reset) restart();
             return { reset };
-        }
-
-        function effectivePaused () {
-            return hostPaused || documentHidden || contextLost;
-        }
-
-        function syncPause (wasPaused) {
-            const isPaused = effectivePaused();
-            if (isPaused && !wasPaused) {
-                lastPointer = null;
-                pending = [];
-                if (lightning) lightning.clicks.length = 0;
-            }
-            if (!isPaused && wasPaused) resetGate();
-            return isPaused;
-        }
-
-        function setPaused (paused) {
-            const was = effectivePaused();
-            hostPaused = !!paused;
-            return syncPause(was);
-        }
-
-        function setDocumentHidden (hidden) {
-            const was = effectivePaused();
-            documentHidden = !!hidden;
-            return syncPause(was);
-        }
-
-        function setContextLost (lost) {
-            const was = effectivePaused();
-            contextLost = !!lost;
-            return syncPause(was);
-        }
-
-        function contextRestored () {
-            if (!contextLost) return false;
-            const was = effectivePaused();
-            contextLost = false;
-            clearNext = true;
-            syncPause(was);
-            return true;
-        }
-
-        function effectiveFps () {
-            const caps = [POWER_PROFILES[settings.power_mode].fpsCap, hostFps]
-                .filter(cap => typeof cap === 'number' && Number.isFinite(cap) && cap > 0);
-            return caps.length ? Math.min.apply(null, caps) : null;
-        }
-
-        function applyGeneralProperties (properties) {
-            const before = hostFps;
-            if (properties && typeof properties === 'object' &&
-                    Object.prototype.hasOwnProperty.call(properties, 'fps')) {
-                let raw = properties.fps;
-                if (raw !== null && typeof raw === 'object' && 'value' in raw) raw = raw.value;
-                if (raw === null || raw === false) hostFps = null;
-                else if (typeof raw === 'number' || typeof raw === 'string') {
-                    const fps = typeof raw === 'string' && raw.trim() === '' ? NaN : Number(raw);
-                    if (Number.isFinite(fps) && fps > 0) hostFps = fps;
-                    else if (fps === 0) hostFps = null;
-                }
-            }
-            const resolved = { hostFps, effectiveFps: effectiveFps() };
-            if (resolved.hostFps !== before) retimeGate();
-            return resolved;
-        }
-
-        function resetGate () {
-            lastTickMs = null;
-            nextTickDue = null;
-        }
-
-        function retimeGate () {
-            if (lastTickMs === null) return;
-            const fps = effectiveFps();
-            const anchor = lightning ? lastTickMs - 1000 * lightning.remainder : lastTickMs;
-            nextTickDue = fps ? anchor + 1000 / fps : null;
         }
 
         function timedStep (elapsed, interval = 0) {
@@ -587,51 +484,31 @@
             return first;
         }
 
-        function tick (nowMs) {
-            if (effectivePaused()) return null;
-            const now = Number(nowMs);
-            if (!Number.isFinite(now)) return null;
-            const fps = effectiveFps();
-            const interval = fps ? 1000 / fps : 0;
-            if (lastTickMs === null || now < lastTickMs) {
-                lastTickMs = now;
-                nextTickDue = interval ? now + interval : null;
-                return timedStep(0);
-            }
-            const elapsed = now - lastTickMs;
-            if (!interval) {
-                lastTickMs = now;
-                return timedStep(elapsed / 1000);
-            }
-            if (nextTickDue === null) nextTickDue = lastTickMs + interval;
-            const tolerance = Math.max(2, Math.min(4, interval * 0.12));
-            if (now < nextTickDue - tolerance) return null;
-            const frame = timedStep(elapsed / 1000, interval);
-            lastTickMs = now;
-            nextTickDue += interval;
-            if (nextTickDue <= now - tolerance) nextTickDue = now + interval;
-            return frame;
-        }
-
         function getState () {
-            return {
+            return Object.assign({
                 settings: Object.assign({}, settings),
                 seed,
                 regime: TURBULENCE_ID,
                 profile: Object.assign({}, POWER_PROFILES[settings.power_mode]),
-                hostFps,
-                effectiveFps: effectiveFps(),
-                paused: effectivePaused(),
-                hostPaused,
-                documentHidden,
-                contextLost,
-            };
+            }, lifecycle.snapshot());
         }
 
         restart();
-        return { applyUserProperties, applyGeneralProperties, setPaused, setDocumentHidden, setContextLost,
-            contextRestored, setAspect, pointer, click, step, tick, getState };
+        return {
+            applyUserProperties,
+            applyGeneralProperties: lifecycle.applyGeneralProperties,
+            setPaused: lifecycle.setPaused,
+            setDocumentHidden: lifecycle.setDocumentHidden,
+            setContextLost: lifecycle.setContextLost,
+            contextRestored: lifecycle.contextRestored,
+            setAspect,
+            pointer,
+            click,
+            step,
+            tick: lifecycle.tick,
+            getState,
+        };
     }
 
-    return { createController, PROPERTY_OPTIONS, DEFAULTS, POWER_PROFILES };
+    return { createController, PROPERTY_OPTIONS, SLIDERS, DEFAULTS, POWER_PROFILES };
 });

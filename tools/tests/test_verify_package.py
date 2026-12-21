@@ -312,6 +312,44 @@ class PropertiesTest(VerifierTestCase):
                 self.change("tint", value=value)
                 self.assertFailsWith('"tint" default must be three numbers from 0 to 1')
 
+    def test_property_missing_text_label_fails(self):
+        self.change("show_glow", text="   ")
+        self.assertFailsWith('needs a non-empty "text" label')
+
+    def test_property_with_non_contiguous_order_fails(self):
+        self.change("show_glow", order=9)
+        self.assertFailsWith('needs integer "order" 3')
+
+    def test_slider_missing_boolean_fraction_fails(self):
+        self.change("flow_vitality", fraction=None)
+        self.assertFailsWith('needs boolean "fraction"')
+
+    def test_integer_slider_with_float_bound_or_step_fails(self):
+        self.change("flow_vitality", step=0.5)
+        self.assertFailsWith('needs integer "step"')
+        self.change("flow_vitality", value=45.5)
+        self.assertFailsWith("needs integer bounds and default")
+
+    def test_slider_with_non_positive_step_fails(self):
+        self.change("flow_vitality", fraction=True, step=0)
+        self.assertFailsWith('"step" must be a positive number')
+
+    def test_valid_condition_referencing_combo_option_passes(self):
+        self.change("flow_vitality", condition="visual_style.value != 'silk-dye'")
+        self.assertPasses()
+
+    def test_condition_referencing_unknown_property_fails(self):
+        self.change("flow_vitality", condition="missing_prop.value == 'x'")
+        self.assertFailsWith('references unknown property "missing_prop"')
+
+    def test_condition_referencing_itself_fails(self):
+        self.change("flow_vitality", condition="flow_vitality.value > 0")
+        self.assertFailsWith("must not reference itself")
+
+    def test_condition_comparing_combo_against_unknown_option_fails(self):
+        self.change("flow_vitality", condition="visual_style.value == 'unknown-mode'")
+        self.assertFailsWith("unknown option 'unknown-mode'")
+
 
 class LocalAssetTest(VerifierTestCase):
     def test_missing_script_fails(self):
@@ -618,6 +656,131 @@ class OfflineTest(VerifierTestCase):
         html = INDEX_HTML.replace("<canvas>", '<div class="promo">Try the app!</div><canvas>')
         (self.pkg / "index.html").write_text(html)
         self.assertFailsWith("analytics or promo")
+
+
+class TaxonomyAndSharedSyncTest(unittest.TestCase):
+    def setUp(self):
+        tools_dir = str(VERIFIER.parent)
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import sync_shared
+        import verify_package
+
+        self.sync_shared = sync_shared
+        self.verify_package = verify_package
+
+    def _valid_taxonomy_manifest(self):
+        return {
+            "general": {
+                "properties": {
+                    "color_palette": {
+                        "order": 0,
+                        "text": "Color Palette",
+                        "type": "combo",
+                        "value": "rose",
+                        "options": [{"label": "Rose", "value": "rose"}],
+                    },
+                    "dye_source": {
+                        "order": 1,
+                        "text": "Dye Source",
+                        "type": "combo",
+                        "value": "soft-drops",
+                        "options": [{"label": "Soft Drops", "value": "soft-drops"}],
+                    },
+                    "initial_seed": {
+                        "order": 2,
+                        "text": "Initial Seed",
+                        "type": "textinput",
+                        "value": "",
+                    },
+                    "flow_vitality": {
+                        "order": 3,
+                        "text": "Flow Vitality",
+                        "type": "slider",
+                        "min": 0,
+                        "max": 100,
+                        "step": 1,
+                        "fraction": False,
+                        "value": 45,
+                    },
+                    "mouse_mode": {
+                        "order": 4,
+                        "text": "Mouse Interaction",
+                        "type": "combo",
+                        "value": "hover-drag",
+                        "options": [
+                            {"label": "Hover + Drag", "value": "hover-drag"},
+                            {"label": "Drag Only", "value": "drag-only"},
+                            {"label": "Off", "value": "off"},
+                        ],
+                    },
+                    "power_mode": {
+                        "order": 5,
+                        "text": "Power Mode",
+                        "type": "combo",
+                        "value": "balanced",
+                        "options": [
+                            {"label": "Eco", "value": "eco"},
+                            {"label": "Balanced", "value": "balanced"},
+                            {"label": "High", "value": "high"},
+                        ],
+                    },
+                }
+            }
+        }
+
+    def test_valid_taxonomy_manifest_passes(self):
+        problems = []
+        self.verify_package.check_taxonomy_properties(self._valid_taxonomy_manifest(), problems)
+        self.assertEqual(problems, [])
+
+    def test_taxonomy_rejects_out_of_order_or_non_last_power_mode(self):
+        manifest = self._valid_taxonomy_manifest()
+        props = manifest["general"]["properties"]
+        reordered = {
+            "color_palette": props["color_palette"],
+            "flow_vitality": props["flow_vitality"],
+            "initial_seed": props["initial_seed"],
+            "power_mode": props["power_mode"],
+            "mouse_mode": props["mouse_mode"],
+        }
+        problems = []
+        self.verify_package.check_taxonomy_properties({"general": {"properties": reordered}}, problems)
+        self.assertTrue(any('"power_mode" last' in p for p in problems), problems)
+        self.assertTrue(any("docs/taxonomy.md order" in p for p in problems), problems)
+
+    def test_taxonomy_requires_slider_step_and_standard_mouse_and_power_options(self):
+        manifest = self._valid_taxonomy_manifest()
+        props = manifest["general"]["properties"]
+        props["flow_vitality"].pop("step")
+        props["power_mode"]["value"] = "high"
+        problems = []
+        self.verify_package.check_taxonomy_properties(manifest, problems)
+        self.assertTrue(any('slider must declare "step"' in p for p in problems), problems)
+        self.assertTrue(any('"power_mode" must offer' in p for p in problems), problems)
+
+    def test_allowlisted_secondary_upstream_registry_is_supported(self):
+        alt_repo = "https://github.com/example/Second-Physics-Solver"
+        alt_sha = "b" * 40
+        alt_license = "MIT License\n\nCopyright (c) 2026 Example Author\n\nPermission is hereby granted."
+        registry = dict(self.verify_package.ALLOWED_UPSTREAMS)
+        registry[alt_repo] = {"commits": (alt_sha,), "license": alt_license}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_dir = pathlib.Path(tmp) / "alt-pkg"
+            pkg_dir.mkdir()
+            pkg = write_valid_package(pkg_dir)
+            (pkg / "UPSTREAM.md").write_text(f"Repository: {alt_repo}\nCommit: {alt_sha}\n")
+            (pkg / "LICENSE").write_text(alt_license)
+            self.assertEqual(self.verify_package.verify(pkg, allowed_upstreams=registry), [])
+            self.assertNotEqual(self.verify_package.verify(pkg), [])
+
+    def test_repository_shared_modules_and_packages_have_zero_drift(self):
+        self.assertEqual(self.sync_shared.check_all(), [])
+        wallpapers = VERIFIER.parents[1] / "wallpapers"
+        for pkg in sorted(p for p in wallpapers.iterdir() if p.is_dir()):
+            with self.subTest(package=pkg.name):
+                self.assertEqual(self.verify_package.verify(pkg), [])
 
 
 if __name__ == "__main__":

@@ -14,11 +14,11 @@ the same pinned upstream commit as `fluid-baseline`.
 
 - `LICENSE` (unchanged)
 - `LDR_LLL1_0.png` (dithering texture; unchanged)
-- `gl.js`, `host-bridge.js`, `palettes.js`, `renderers.js`, `silk-dye.js` and
-  `solver.js` are byte-identical copies of `wallpapers/fluid-flow`'s shared
-  engine modules so both packages run the exact same WebGL plumbing, solver,
-  palettes and Silk Dye renderer without a build step (they remain under the
-  `window.FluidFlow` namespace inside each isolated page).
+- `controller-core.js`, `gl.js`, `host-bridge.js`, `lightning.js`,
+  `page-shell.js`, `palettes.js`, `renderers.js`, `silk-dye.js` and `solver.js`
+  are synchronized from `shared/` via `tools/sync_shared.py` (`lightning.js` is
+  loaded only by `Fluid Storm`, while `Fluid Storm`'s controller runs under its
+  own `window.FluidStorm` namespace).
 - `controller.js`, `main.js`, `index.html` and `project.json` are tailored to
   `Fluid Storm`'s seven-control turbulent interface (`dye_source`: `soft-drops`,
   `drops-lightning`, `lightning-only`, plus `lightning_frequency` for the

@@ -22,23 +22,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-// Fluid Drift: WebGL plumbing shared by the solver, the marbling medium and
-// its display. Derived from the upstream script.js (context, formats,
-// programs, framebuffers, blit). Every framebuffer here can be disposed, so a
-// resize frees what it replaces instead of leaking it.
+// Shared WebGL plumbing for framebuffer-based wallpapers. Derived from the
+// upstream script.js (context, formats, programs, framebuffers, blit). Every
+// framebuffer can be disposed, so a resize or format switch frees what it
+// replaces instead of leaking GPU memory.
 //
-// Formats (ext): formatRGBA, formatRG and formatR are the upstream half-float
-// fields; formatPhaseFloat is RGBA32F where a 32-bit float render target passes
-// a probe (EXT_color_buffer_float, WebGL 2), else null, and formatPhaseHalf is
+// Formats (ext): formatRGBA, formatRG and formatR are the half-float fields;
+// formatPhaseFloat is RGBA32F where a 32-bit float render target passes a probe
+// (EXT_color_buffer_float, WebGL 2), else null, and formatPhaseHalf is
 // formatRGBA; formatPhase defaults to the float format when there is one.
-// formatBytes is plain RGBA8 for read-back. The medium picks between the float
-// and half phase formats by Power Mode, and resizeDoubleFBO reallocates (and
-// copies the picture) when the format changes, not only when the size does.
+// formatBytes is plain RGBA8 for read-back. resizeDoubleFBO reallocates and
+// copies the live picture when either the dimensions or the format change.
 
 (function (root) {
     'use strict';
-
-    const FluidDrift = root.FluidDrift = root.FluidDrift || {};
 
     // Returns the shared GPU services for `canvas`, or null without WebGL.
     function create (canvas) {
@@ -87,7 +84,10 @@ SOFTWARE.
         const formatBytes = { internalFormat: isWebGL2 ? gl.RGBA8 : gl.RGBA, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
 
         const ext = {
-            formatRGBA, formatRG, formatR, formatBytes,
+            formatRGBA,
+            formatRG,
+            formatR,
+            formatBytes,
             formatPhaseFloat,
             formatPhaseHalf: formatRGBA,
             formatPhase: formatPhaseFloat || formatRGBA,
@@ -204,7 +204,11 @@ SOFTWARE.
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, -1, 1, 1, 1, 1, -1]), gl.STATIC_DRAW);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.STATIC_DRAW);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        function bindQuad () {
+            gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        }
+        bindQuad();
         gl.enableVertexAttribArray(0);
 
         // Draws a full-screen quad into `target` (a framebuffer, or the canvas when null).
@@ -233,7 +237,7 @@ SOFTWARE.
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.texImage2D(gl.TEXTURE_2D, 0, format.internalFormat, w, h, 0, format.format, format.type, null);
+            gl.texImage2D(gl.TEXTURE_2D, 0, format.internalFormat, w, h, 0, format.format, format.type || halfFloatTexType, null);
 
             const fbo = gl.createFramebuffer();
             gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -285,12 +289,14 @@ SOFTWARE.
         }
 
         function sameFormat (a, b) {
-            return !!a && !!b && a.internalFormat === b.internalFormat &&
-                a.format === b.format && a.type === b.type;
+            if (!a || !b) return true;
+            return a.internalFormat === b.internalFormat &&
+                a.format === b.format &&
+                (a.type || halfFloatTexType) === (b.type || halfFloatTexType);
         }
 
         // Resizes a double framebuffer, keeping its picture and freeing the old pair.
-        // A format change at the same size (the phase field's RGBA16F <-> RGBA32F
+        // A format change at the same size (such as RGBA16F <-> RGBA32F on a
         // Power Mode switch) also reallocates and copies across.
         function resizeDoubleFBO (target, w, h, format, filter) {
             if (target.width === w && target.height === h && sameFormat(target.format, format)) return target;
@@ -380,6 +386,7 @@ SOFTWARE.
             baseVertexShader,
             compileShader,
             program,
+            bindQuad,
             blit,
             createFBO,
             createDoubleFBO,
@@ -390,5 +397,9 @@ SOFTWARE.
         };
     }
 
-    FluidDrift.gl = { create };
-})(window);
+    const service = { create };
+    root.WallpaperGL = service;
+    if (root.SilkEngine) root.SilkEngine.gl = service;
+    if (root.FluidFlow) root.FluidFlow.gl = service;
+    if (root.FluidDrift) root.FluidDrift.gl = service;
+})(typeof window !== 'undefined' ? window : globalThis);

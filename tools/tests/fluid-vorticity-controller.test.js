@@ -141,6 +141,8 @@ test('createGPU probes RG32F renderability and main shell stays dark and silent 
     const pkg = path.join(__dirname, '..', '..', 'wallpapers', 'fluid-vorticity');
 
     const sandbox = { Vortex: {} };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
     vm.runInNewContext(fs.readFileSync(path.join(pkg, 'gl.js'), 'utf8'), sandbox);
 
     // Incomplete RG32F framebuffer returns null and disposes probe resources.
@@ -203,7 +205,7 @@ test('createGPU probes RG32F renderability and main shell stays dark and silent 
     window.window = window;
     window.globalThis = window;
 
-    for (const script of ['host-bridge.js', 'controller.js', 'gl.js', 'main.js'])
+    for (const script of ['host-bridge.js', 'controller-core.js', 'controller.js', 'gl.js', 'page-shell.js', 'main.js'])
         vm.runInNewContext(fs.readFileSync(path.join(pkg, script), 'utf8'), window);
 
     assert.equal(typeof timeoutCallback, 'function');

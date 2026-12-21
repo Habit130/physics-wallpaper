@@ -110,12 +110,11 @@
  */
 
 (function (root, factory) {
-    const api = factory();
     if (typeof module === 'object' && module.exports)
-        module.exports = api;
+        module.exports = factory(require('./controller-core.js'));
     else
-        (root.FluidDrift = root.FluidDrift || {}).controller = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+        (root.FluidDrift = root.FluidDrift || {}).controller = factory(root.WallpaperControllerCore);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (core) {
     'use strict';
 
     const PATTERNS = [
@@ -210,26 +209,13 @@
     const RATIO = { golden: 0.6180339887, sqrt2: 1.4142135624, sqrt3: 0.5773502692,
         k: 0.7861513778, e: 0.3678794412, p: 0.3183098862 };
 
-    // 32-bit FNV-1a hash of a seed string.
-    function hashSeed (text) {
-        let hash = 2166136261;
-        for (let i = 0; i < text.length; i++) {
-            hash ^= text.charCodeAt(i);
-            hash = Math.imul(hash, 16777619);
-        }
-        return hash >>> 0;
-    }
+    const SCHEMA = {
+        combos: PROPERTY_OPTIONS,
+        sliders: SLIDERS,
+        texts: ['initial_seed'],
+    };
 
-    // mulberry32: a small, fast, seedable generator of floats in [0, 1).
-    function seededRandom (seed) {
-        let state = seed >>> 0;
-        return function () {
-            state = (state + 0x6D2B79F5) | 0;
-            let t = Math.imul(state ^ (state >>> 15), 1 | state);
-            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
-    }
+    const { hashSeed, seededRandom, applyProperties, createLifecycle } = core;
 
     function clamp01 (value) {
         return Math.min(1, Math.max(0, value));
@@ -368,26 +354,6 @@
         },
     };
 
-    // The host value of one property, or undefined if it cannot be used.
-    function normalizeSetting (name, raw) {
-        const range = SLIDERS[name];
-        if (range) {
-            if (raw === null || raw === '' || typeof raw === 'boolean' || typeof raw === 'object')
-                return undefined;
-            const number = Number(raw);
-            if (!Number.isFinite(number)) return undefined;
-            return Math.round(Math.min(range[1], Math.max(range[0], number)));
-        }
-        if (name === 'initial_seed') {
-            if (raw === null || raw === undefined || typeof raw === 'object') return undefined;
-            return String(raw).trim();
-        }
-        const options = PROPERTY_OPTIONS[name];
-        if (!options) return undefined;
-        const value = String(raw);
-        return options.indexOf(value) >= 0 ? value : undefined;
-    }
-
     function createController (options) {
         const entropy = (options && options.entropy) || Math.random;
         const settings = Object.assign({}, DEFAULTS);
@@ -409,12 +375,22 @@
         let starvedFor;     // [A, B] seconds each pigment has been starved
         let drops;          // re-seed drops still pouring in
         let lastPointer = null;
-        let hostFps = null;      // the host's global frame-rate cap, or null
-        let lastTickMs = null;   // timestamp of the last tick()-stepped frame
-        let nextTickDue = null;  // when the next capped frame is due, phase-preserved
-        let hostPaused = false;       // setPaused from the host
-        let documentHidden = false;   // document.hidden
-        let contextLost = false;      // the WebGL context is lost
+
+        const lifecycle = createLifecycle({
+            getProfileFpsCap: () => POWER_PROFILES[settings.power_mode].fpsCap,
+            onPauseEnter () {
+                lastPointer = null;
+                pending = [];
+            },
+            onContextRestored () {
+                clearNext = true;
+            },
+            runTimedStep (elapsed) {
+                const dt = Math.min(TICK_MAX_DT, elapsed);
+                return Object.assign(step(dt), { dt });
+            },
+        });
+        const { effectivePaused } = lifecycle;
 
         function restart () {
             seed = settings.initial_seed || String(Math.floor(entropy() * 4294967296));
@@ -653,184 +629,46 @@
 
         function applyUserProperties (properties) {
             let reset = false;
-            if (!properties || typeof properties !== 'object') return { reset };
-            for (const name of Object.keys(DEFAULTS)) {
-                if (!Object.prototype.hasOwnProperty.call(properties, name)) continue;
-                const entry = properties[name];
-                const raw = entry !== null && typeof entry === 'object' && 'value' in entry ? entry.value : entry;
-                const value = normalizeSetting(name, raw);
-                if (value === undefined || value === settings[name]) continue;
-                settings[name] = value;
+            applyProperties(SCHEMA, settings, properties, (name, value) => {
                 if (RESTARTING.indexOf(name) >= 0) reset = true;
                 if (name === 'auto_rotate') sinceRotation = 0;
-                if (name === 'power_mode') retimeGate();
+                if (name === 'power_mode') lifecycle.retimeGate();
                 if (name === 'flow_pattern' && !reset) {
-                    // Before the first step nothing has moved yet (the host's
-                    // saved settings arrive just after load): start on the
-                    // saved pattern rather than fade to it. A pending
-                    // recovery clear (contextRestored) is not this: the
-                    // evolution has moved, so a pattern edit crossfades.
                     if (neverStepped) begin();
                     else if (value === 'random-cycle') sinceRotation = 0;
                     else if (value !== current().pattern) fadeTo(value);
                 }
-            }
+            });
             if (reset) restart();
             return { reset };
         }
 
-        // The combined pause state: any active source pauses. Entering a
-        // pause drops queued pointer splats and the last pointer sample, so
-        // no stale drag carries over; leaving the last source resets the
-        // pacing gate, so resuming steps with dt 0 and no clock jump.
-        // Visible Flow Vitality 0 is none of these sources and never pauses.
-        function syncPause (wasPaused) {
-            const isPaused = effectivePaused();
-            if (isPaused && !wasPaused) {
-                lastPointer = null;
-                pending = [];
-            }
-            if (!isPaused && wasPaused) resetGate();
-            return isPaused;
-        }
-
-        function setPaused (paused) {
-            const was = effectivePaused();
-            hostPaused = !!paused;
-            return syncPause(was);
-        }
-
-        function setDocumentHidden (hidden) {
-            const was = effectivePaused();
-            documentHidden = !!hidden;
-            return syncPause(was);
-        }
-
-        function setContextLost (lost) {
-            const was = effectivePaused();
-            contextLost = !!lost;
-            return syncPause(was);
-        }
-
-        // Recovery from a lost context: the page rebuilds its GPU pipelines
-        // and calls this. Settings, seed, pattern and the evolution clocks
-        // (field, rotation, growth, starvation) are preserved; only the next
-        // stepped frame is asked to clear once, which re-lays the marbling
-        // medium from the seeded layout and its current targets, and the
-        // pacing gate resets so that frame steps with dt 0. Without a
-        // preceding loss this is a no-op.
-        function contextRestored () {
-            if (!contextLost) return false;
-            const was = effectivePaused();
-            contextLost = false;
-            clearNext = true;
-            syncPause(was);
-            return true;
-        }
-
-        function effectiveFps () {
-            const caps = [POWER_PROFILES[settings.power_mode].fpsCap, hostFps]
-                .filter(cap => typeof cap === 'number' && Number.isFinite(cap) && cap > 0);
-            return caps.length ? Math.min.apply(null, caps) : null;
-        }
-
-        // The host fps of an applyGeneralProperties payload: a positive finite
-        // number sets the cap, 0/false/null (the disabled sentinel) clears
-        // it, and anything else — a missing fps, a negative or non-numeric
-        // value, a non-object payload — is ignored and keeps the old cap.
-        function applyGeneralProperties (properties) {
-            const before = hostFps;
-            if (properties && typeof properties === 'object' &&
-                    Object.prototype.hasOwnProperty.call(properties, 'fps')) {
-                let raw = properties.fps;
-                if (raw !== null && typeof raw === 'object' && 'value' in raw) raw = raw.value;
-                if (raw === null || raw === false) hostFps = null;
-                else if (typeof raw === 'number' || typeof raw === 'string') {
-                    const fps = typeof raw === 'string' && raw.trim() === '' ? NaN : Number(raw);
-                    if (Number.isFinite(fps) && fps > 0) hostFps = fps;
-                    else if (fps === 0) hostFps = null;
-                }
-            }
-            const resolved = { hostFps, effectiveFps: effectiveFps() };
-            if (resolved.hostFps !== before) retimeGate();
-            return resolved;
-        }
-
-        // ---- frame pacing: the gate the page loop ticks through ----
-
-        function resetGate () {
-            lastTickMs = null;
-            nextTickDue = null;
-        }
-
-        // A cap change re-times the next frame from the last stepped one.
-        function retimeGate () {
-            if (lastTickMs === null) return;
-            const fps = effectiveFps();
-            nextTickDue = fps ? lastTickMs + 1000 / fps : null;
-        }
-
-        function effectivePaused () {
-            return hostPaused || documentHidden || contextLost;
-        }
-
-        // tick(nowMs) -> { clear, layout, field, splats, medium, dt } stepping, or
-        // null when the frame is not due yet. The due time advances by one
-        // interval from its previous slot (phase preserved) and a frame is due
-        // from a small tolerance before its slot, so a vsync callback jittered a
-        // millisecond early never drops to half rate; a long stall resyncs
-        // the slot instead of bursting catch-up frames. dt is the time
-        // since the last stepped frame, clamped to TICK_MAX_DT; the first
-        // tick after a reset (start or resume) steps with dt 0.
-        // step(dt) remains the plain evolution step underneath.
-        function tick (nowMs) {
-            if (effectivePaused()) return null;
-            const now = Number(nowMs);
-            if (!Number.isFinite(now)) return null;
-            const fps = effectiveFps();
-            const interval = fps ? 1000 / fps : 0;
-            if (lastTickMs === null || now < lastTickMs) {
-                lastTickMs = now;
-                nextTickDue = interval ? now + interval : null;
-                return Object.assign(step(0), { dt: 0 });
-            }
-            const elapsed = now - lastTickMs;
-            if (!interval) {
-                const dt = Math.min(TICK_MAX_DT, elapsed / 1000);
-                lastTickMs = now;
-                return Object.assign(step(dt), { dt });
-            }
-            if (nextTickDue === null) nextTickDue = lastTickMs + interval;
-            const tolerance = Math.max(2, Math.min(4, interval * 0.12));
-            if (now < nextTickDue - tolerance) return null;
-            const dt = Math.min(TICK_MAX_DT, elapsed / 1000);
-            const frame = step(dt);
-            lastTickMs = now;
-            nextTickDue += interval;
-            if (nextTickDue <= now - tolerance) nextTickDue = now + interval;
-            return Object.assign(frame, { dt });
-        }
-
         function getState () {
             const now = current();
-            return {
+            return Object.assign({
                 settings: Object.assign({}, settings),
                 seed,
                 pattern: fading() ? flows[0].pattern : now.pattern,
                 nextPattern: fading() ? now.pattern : null,
                 profile: Object.assign({}, POWER_PROFILES[settings.power_mode]),
-                hostFps,
-                effectiveFps: effectiveFps(),
-                paused: effectivePaused(),
-                hostPaused,
-                documentHidden,
-                contextLost,
-            };
+            }, lifecycle.snapshot());
         }
 
         restart();
-        return { applyUserProperties, applyGeneralProperties, setPaused, setDocumentHidden, setContextLost,
-            contextRestored, setAspect, pointer, measure, step, tick, getState };
+        return {
+            applyUserProperties,
+            applyGeneralProperties: lifecycle.applyGeneralProperties,
+            setPaused: lifecycle.setPaused,
+            setDocumentHidden: lifecycle.setDocumentHidden,
+            setContextLost: lifecycle.setContextLost,
+            contextRestored: lifecycle.contextRestored,
+            setAspect,
+            pointer,
+            measure,
+            step,
+            tick: lifecycle.tick,
+            getState,
+        };
     }
 
     return { createController, PROPERTY_OPTIONS, SLIDERS, PATTERNS, DEFAULTS, POWER_PROFILES };

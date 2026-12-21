@@ -22,15 +22,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-// Fluid Flow: WebGL plumbing shared by the solver and the renderers. Derived
-// from the upstream script.js (context, formats, programs, framebuffers,
-// blit). Every framebuffer here can be disposed, so a resize frees what it
-// replaces instead of leaking it.
+// Shared WebGL plumbing for framebuffer-based wallpapers. Derived from the
+// upstream script.js (context, formats, programs, framebuffers, blit). Every
+// framebuffer can be disposed, so a resize or format switch frees what it
+// replaces instead of leaking GPU memory.
+//
+// Formats (ext): formatRGBA, formatRG and formatR are the half-float fields;
+// formatPhaseFloat is RGBA32F where a 32-bit float render target passes a probe
+// (EXT_color_buffer_float, WebGL 2), else null, and formatPhaseHalf is
+// formatRGBA; formatPhase defaults to the float format when there is one.
+// formatBytes is plain RGBA8 for read-back. resizeDoubleFBO reallocates and
+// copies the live picture when either the dimensions or the format change.
 
 (function (root) {
     'use strict';
-
-    const FluidFlow = root.FluidFlow = root.FluidFlow || {};
 
     // Returns the shared GPU services for `canvas`, or null without WebGL.
     function create (canvas) {
@@ -44,13 +49,9 @@ SOFTWARE.
         let halfFloat;
         let supportLinearFiltering;
         if (isWebGL2) {
-            // Enabling EXT_color_buffer_float is what makes the half-float
-            // formats renderable on some drivers (without it they probe as
-            // incomplete and this returns null); keep the call. WebGL 2
-            // filters half-float textures without an extension (upstream
-            // asked for the 32-bit float one and fell back to blocky nearest
-            // sampling without it).
-            gl.getExtension('EXT_color_buffer_float');
+            // WebGL 2 filters half-float textures without an extension
+            // (upstream asked for the 32-bit float one and fell back to
+            // blocky nearest sampling without it).
             supportLinearFiltering = true;
         } else {
             halfFloat = gl.getExtension('OES_texture_half_float');
@@ -59,6 +60,10 @@ SOFTWARE.
         }
         gl.clearColor(0.0, 0.0, 0.0, 1.0);
 
+        // Enabling EXT_color_buffer_float is what makes the float formats
+        // renderable (without it the half-float ones probe as incomplete on
+        // some drivers and this returns null); keep the call before the probes.
+        const colorBufferFloat = isWebGL2 && !!gl.getExtension('EXT_color_buffer_float');
         const halfFloatTexType = isWebGL2 ? gl.HALF_FLOAT : halfFloat.HALF_FLOAT_OES;
         let formatRGBA;
         let formatRG;
@@ -73,8 +78,22 @@ SOFTWARE.
             formatR = formatRGBA;
         }
         if (!formatRGBA || !formatRG || !formatR) return null;
+        let formatPhaseFloat = null;
+        if (colorBufferFloat && supportsRenderFormat(gl.RGBA32F, gl.RGBA, gl.FLOAT))
+            formatPhaseFloat = { internalFormat: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT };
+        const formatBytes = { internalFormat: isWebGL2 ? gl.RGBA8 : gl.RGBA, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
 
-        const ext = { formatRGBA, formatRG, formatR, halfFloatTexType, supportLinearFiltering: !!supportLinearFiltering };
+        const ext = {
+            formatRGBA,
+            formatRG,
+            formatR,
+            formatBytes,
+            formatPhaseFloat,
+            formatPhaseHalf: formatRGBA,
+            formatPhase: formatPhaseFloat || formatRGBA,
+            halfFloatTexType,
+            supportLinearFiltering: !!supportLinearFiltering,
+        };
         const linear = ext.supportLinearFiltering ? gl.LINEAR : gl.NEAREST;
 
         function supportedFormat (internalFormat, format, type) {
@@ -83,7 +102,7 @@ SOFTWARE.
                 if (internalFormat === gl.RG16F) return supportedFormat(gl.RGBA16F, gl.RGBA, type);
                 return null;
             }
-            return { internalFormat, format };
+            return { internalFormat, format, type };
         }
 
         // Probes whether a format can be rendered to, then frees the probe.
@@ -250,6 +269,7 @@ SOFTWARE.
             return {
                 width: w,
                 height: h,
+                format,
                 texelSizeX: fbo1.texelSizeX,
                 texelSizeY: fbo1.texelSizeY,
                 get read () { return fbo1; },
@@ -268,9 +288,18 @@ SOFTWARE.
             };
         }
 
+        function sameFormat (a, b) {
+            if (!a || !b) return true;
+            return a.internalFormat === b.internalFormat &&
+                a.format === b.format &&
+                (a.type || halfFloatTexType) === (b.type || halfFloatTexType);
+        }
+
         // Resizes a double framebuffer, keeping its picture and freeing the old pair.
+        // A format change at the same size (such as RGBA16F <-> RGBA32F on a
+        // Power Mode switch) also reallocates and copies across.
         function resizeDoubleFBO (target, w, h, format, filter) {
-            if (target.width === w && target.height === h) return target;
+            if (target.width === w && target.height === h && sameFormat(target.format, format)) return target;
             const oldRead = target.read;
             const oldWrite = target.write;
             const read = createFBO(w, h, format, filter);
@@ -281,6 +310,7 @@ SOFTWARE.
             oldWrite.dispose();
             target.read = read;
             target.write = createFBO(w, h, format, filter);
+            target.format = format;
             target.width = w;
             target.height = h;
             target.texelSizeX = 1.0 / w;
@@ -350,6 +380,7 @@ SOFTWARE.
         return {
             gl,
             ext,
+            isWebGL2,
             linear,
             canvas,
             baseVertexShader,
@@ -366,5 +397,9 @@ SOFTWARE.
         };
     }
 
-    FluidFlow.gl = { create };
-})(window);
+    const service = { create };
+    root.WallpaperGL = service;
+    if (root.SilkEngine) root.SilkEngine.gl = service;
+    if (root.FluidFlow) root.FluidFlow.gl = service;
+    if (root.FluidDrift) root.FluidDrift.gl = service;
+})(typeof window !== 'undefined' ? window : globalThis);
