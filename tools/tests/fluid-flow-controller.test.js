@@ -1294,3 +1294,108 @@ test('live setting changes leave the running evolution untouched', () => {
     }
 });
 
+test('page shell stays unpaused in a hidden desktop WebView once the host connects and resets drag on context loss', () => {
+    const vm = require('node:vm');
+    const docListeners = {};
+    const winListeners = {};
+    const canvasListeners = {};
+    const rafQueue = new Map();
+    let nextRaf = 1;
+    let stepped = 0;
+    let lastSplats = [];
+
+    const canvas = {
+        width: 800,
+        height: 500,
+        clientWidth: 800,
+        clientHeight: 500,
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 500 }),
+        addEventListener (type, fn) { canvasListeners[type] = fn; },
+    };
+    const document = {
+        hidden: true,
+        readyState: 'complete',
+        getElementsByTagName: () => [canvas],
+        addEventListener (type, fn) { docListeners[type] = fn; },
+    };
+    const window = {
+        document,
+        devicePixelRatio: 1,
+        setTimeout: () => 1,
+        requestAnimationFrame (fn) {
+            const id = nextRaf++;
+            rafQueue.set(id, fn);
+            return id;
+        },
+        cancelAnimationFrame (id) { rafQueue.delete(id); },
+        addEventListener (type, fn) { winListeners[type] = fn; },
+    };
+    window.window = window;
+    window.globalThis = window;
+
+    for (const script of ['host-bridge.js', 'controller.js', 'palettes.js'])
+        vm.runInNewContext(fs.readFileSync(path.join(PACKAGE, script), 'utf8'), window);
+
+    window.FluidFlow.gl = {
+        create: () => ({
+            gl: { drawingBufferWidth: 800, drawingBufferHeight: 500 },
+            resizeCanvas: () => false,
+        }),
+    };
+    window.FluidFlow.solver = {
+        create: () => ({
+            fields: {},
+            setQuality () {},
+            resize () {},
+            clear () {},
+            splat (list) { lastSplats = list; },
+            step () { stepped++; },
+        }),
+    };
+    window.FluidFlow.renderers = {
+        create: () => ({ setQuality: () => false, resize () {}, update () {}, render () {} }),
+    };
+
+    vm.runInNewContext(fs.readFileSync(path.join(PACKAGE, 'main.js'), 'utf8'), window);
+
+    function flushFrame (nowMs) {
+        const entries = [...rafQueue.entries()];
+        rafQueue.clear();
+        for (const [, fn] of entries) fn(nowMs);
+    }
+
+    // Booting in an occluded desktop WebView (document.hidden === true) schedules
+    // a frame instead of freezing forever.
+    assert.equal(rafQueue.size, 1);
+
+    // Before the host connects, an explicit visibilitychange pauses a browser tab.
+    docListeners.visibilitychange();
+    assert.equal(rafQueue.size, 0);
+
+    // First host delivery makes host setPaused the sole pause authority.
+    window.wallpaperPropertyListener.applyUserProperties({ mouse_mode: { value: 'drag-only' } });
+    assert.equal(rafQueue.size, 1);
+    docListeners.visibilitychange();
+    assert.equal(rafQueue.size, 1);
+
+    flushFrame(1000);
+    flushFrame(1040);
+    assert.ok(stepped >= 2);
+
+    // Context loss clears any held primary-button drag state.
+    winListeners.mousedown({ button: 0, clientX: 200, clientY: 250 });
+    let prevented = false;
+    canvasListeners.webglcontextlost({ preventDefault () { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(rafQueue.size, 0);
+
+    canvasListeners.webglcontextrestored();
+    assert.equal(rafQueue.size, 1);
+    winListeners.mousemove({ clientX: 260, clientY: 250 });
+    winListeners.mousemove({ clientX: 320, clientY: 250 });
+    lastSplats = [];
+    flushFrame(2000);
+    assert.equal(lastSplats.filter(s => s.source === 'pointer').length, 0);
+});
+
+

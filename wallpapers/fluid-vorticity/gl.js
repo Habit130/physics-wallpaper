@@ -27,15 +27,37 @@ Vortex.createGPU = function (canvas) {
     'use strict';
     const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false,
         antialias: false, powerPreference: 'low-power' });
-    if (!gl || !gl.getExtension('EXT_color_buffer_float')) return null;
+    if (!gl || gl.isContextLost() || !gl.getExtension('EXT_color_buffer_float')) return null;
     const linear = !!gl.getExtension('OES_texture_float_linear');
+
+    // Probe whether RG32F can actually be rendered to before committing, then
+    // free the probe so unsupported drivers return null cleanly without errors.
+    function supportsRG32F () {
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32F, 4, 4);
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(texture);
+        return complete;
+    }
+    if (!supportsRG32F()) return null;
+    gl.clearColor(0.0, 0.0, 0.0, 1.0);
 
     function compile (type, source) {
         const shader = gl.createShader(type);
         gl.shaderSource(shader, '#version 300 es\nprecision highp float;\nprecision highp int;\n' + source);
         gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-            throw new Error(gl.getShaderInfoLog(shader));
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost())
+            console.trace(gl.getShaderInfoLog(shader));
         return shader;
     }
 
@@ -54,8 +76,8 @@ Vortex.createGPU = function (canvas) {
         gl.attachShader(handle, shader);
         gl.linkProgram(handle);
         gl.deleteShader(shader);
-        if (!gl.getProgramParameter(handle, gl.LINK_STATUS))
-            throw new Error(gl.getProgramInfoLog(handle));
+        if (!gl.getProgramParameter(handle, gl.LINK_STATUS) && !gl.isContextLost())
+            console.trace(gl.getProgramInfoLog(handle));
 
         const loc = {};
         for (let i = 0; i < gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS); i++) {
@@ -85,8 +107,6 @@ Vortex.createGPU = function (canvas) {
         const fbo = gl.createFramebuffer();
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-            throw new Error('RG32F framebuffer unavailable');
         return { w, h, texture, fbo, dispose () {
             gl.deleteTexture(texture);
             gl.deleteFramebuffer(fbo);
