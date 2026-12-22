@@ -682,10 +682,10 @@ test('Lightning presents a full flash once even when a host frame spans its enti
         viewport: noop, bindBuffer: noop, bufferData: noop, vertexAttribPointer: noop, blendFunc: noop,
         uniform1i: noop, uniform1f: noop, uniform2f: noop, uniform4fv: noop,
     };
-    const buffer = (width, height) => ({ width, height, fbo: width, attach: noop });
+    const buffer = (width, height) => ({ width, height, fbo: width, attach: () => 0 });
     const gpu = {
         gl, ext: { supportLinearFiltering: true }, compileShader: noop, createTextureAsync: noop,
-        program: () => ({ bind: noop, uniforms: {} }), bindQuad: noop, blit: noop,
+        program: () => ({ bind: noop, dispose: noop, uniforms: {} }), bindQuad: noop, blit: noop,
         getResolution: size => ({ width: size, height: size }),
         createFBO: buffer,
         createDoubleFBO: (w, h) => ({ width: w, height: h, read: buffer(w, h), write: buffer(w, h), swap: noop }),
@@ -706,14 +706,14 @@ test('Lightning presents a full flash once even when a host frame spans its enti
         render(0);
         c.click(0.4, 0.3);
         render(1000 / fps);
-        assert.deepEqual(draws.map(d => d.target), [128, 768, null, null]);
-        const peak = draws[2].color;
+        assert.deepEqual(draws.map(d => d.target), [128, 768, null, null, null]); // dye light, core, halo
+        const peak = draws[3].color;
         assert.ok(peak > 0);
         render(1000 / fps + Math.max(50, 1000 / fps));
         if (fps <= 5) assert.equal(draws.length, 0);
         else {
-            assert.deepEqual(draws.map(d => d.target), [null, null]);
-            assert.ok(draws[0].color > 0 && draws[0].color < peak);
+            assert.deepEqual(draws.map(d => d.target), [null, null, null]);
+            assert.ok(draws[1].color > 0 && draws[1].color < peak);
         }
         return peak;
     }

@@ -6,8 +6,10 @@
 
 仓库下 `wallpapers/` 中每个目录均为完全自包含、离线可运行的 Wallpaper Engine `web` 格式壁纸包：
 
+- `wallpapers/thunderhead`（**Thunderhead**）：海上雷暴，光线步进的真实体积云。云塔生长、展开云砧、降雨、消散，闪电从云内部照亮云体；天色跟随本地时钟，夜间为真实月相，点击可召来闪电。
+- `wallpapers/event-horizon`（**Event Horizon**）：史瓦西黑洞与吸积盘，光线按测地线弯曲；可调视角、大小与摆放位置，点击可投入一团气体。
 - `wallpapers/fluid-flow`（**Fluid Flow**）：平静阻尼态开放耗散染料（Silk Dye），支持正交的注入源与 5 类解析流场轮换。
-- `wallpapers/fluid-storm`（**Fluid Storm**）：强迫耗散湍流态开放耗散染料（Silk Dye），支持滴墨与分支闪电事件注入及独立自动闪电频率控制。
+- `wallpapers/fluid-storm`（**Fluid Storm**）：强迫耗散湍流态开放耗散染料（Silk Dye），支持滴墨与分支闪电事件注入及独立自动闪电频率控制，闪电会照亮周围染料。
 - `wallpapers/fluid-drift`（**Fluid Drift**）：守恒双色相分离颜料（Marbling），双色不混灰、不衰减，支持 4 类循环流场与材质参数调节。
 - `wallpapers/fluid-vorticity`（**Fluid Vorticity**）：无染料二维周期受迫湍流谱求解器，直接显示带标定色标与等值线的涡量、速率或拟能密度场。
 - `wallpapers/fluid-baseline`（**Fluid Baseline**）：冻结的 Stage 1 上游基线包。

@@ -62,6 +62,7 @@ function createStubWebGL2 ({ failContext = false, failCompile = false } = {}) {
             CLAMP_TO_EDGE: 0x812f,
             REPEAT: 0x2901,
             TEXTURE_2D: 0x0de1,
+            TEXTURE_3D: 0x806f,
             TEXTURE0: 0x84c0,
             FRAMEBUFFER: 0x8d40,
             COLOR_ATTACHMENT0: 0x8ce0,
@@ -104,17 +105,23 @@ function createStubWebGL2 ({ failContext = false, failCompile = false } = {}) {
             enable: noop,
             disable: noop,
             blendFunc: noop,
+            blendEquation: noop,
+            scissor: noop,
             activeTexture: noop,
             createTexture: () => ({}),
             bindTexture: noop,
             texParameteri: noop,
             texImage2D: noop,
             texStorage2D: noop,
+            texStorage3D: noop,
+            generateMipmap: noop,
             texSubImage2D: noop,
             deleteTexture: noop,
             createFramebuffer: () => ({}),
             bindFramebuffer: noop,
             framebufferTexture2D: noop,
+            framebufferTextureLayer: noop,
+            blitFramebuffer: noop,
             checkFramebufferStatus () { return lost ? 0 : 0x8cd5; },
             deleteFramebuffer: noop,
             createShader: () => ({}),
@@ -143,6 +150,7 @@ function createStubWebGL2 ({ failContext = false, failCompile = false } = {}) {
             deleteBuffer: noop,
             vertexAttribPointer: noop,
             enableVertexAttribArray: noop,
+            disableVertexAttribArray: noop,
             drawElements: noop,
             drawArrays: noop,
             readPixels: noop,
@@ -269,9 +277,9 @@ function bootWallpaperPage (pkg, { hidden = false, readyState = 'complete', glOp
 
 const PACKAGES = discoverProductPackages();
 
-test('discovers all four product wallpapers under wallpapers/', () => {
+test('discovers every product wallpaper under wallpapers/', () => {
     assert.deepEqual(PACKAGES.map(p => p.name), [
-        'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity',
+        'event-horizon', 'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity', 'thunderhead',
     ]);
 });
 
@@ -296,6 +304,11 @@ for (const pkg of PACKAGES) {
                 assert.deepEqual(PROPERTY_OPTIONS[key], prop.options.map(o => o.value), `${pkg.name}.${key} options`);
             if (prop.type === 'slider')
                 assert.deepEqual(SLIDERS[key], [prop.min, prop.max], `${pkg.name}.${key} slider bounds`);
+            if (prop.type === 'bool') {
+                c.applyUserProperties({ [key]: { value: !prop.value } });
+                assert.equal(c.getState().settings[key], !prop.value, `${pkg.name}.${key} accepts updates`);
+                c.applyUserProperties({ [key]: { value: prop.value } });
+            }
         }
 
         // Host FPS cap parsing, malformed value rejection and three-source pause machine.

@@ -16,6 +16,8 @@
 
 > **关键区分**：扰动“形状”是否随机（第 3 层）与流体是否高速强撕扯（第 4 层）是两个独立维度；闪电（第 2 层 + 第 3 层局部脉冲）本质上是事件型注入源，而非流场预设。
 
+**非流体壁纸**（目前为 `Thunderhead` 与 `Event Horizon`）不求解流体方程，第 2–4 层不适用，只按第 1 层“介质”（体积云、弯曲时空中的光）与第 5 层归类，每种介质各自成包。它们沿用全部横切控件的键名与语义，其中 `flow_vitality` 控制场景自身的时间流速（0 为静止）；`time_of_day`、`lightning_frequency`、`view_tilt`、`size`、`placement` 属于专属参数，排在 `mouse_mode` 之后、`power_mode` 之前。
+
 ## 2. 三条分类规则
 
 由于 WallpaperMachine 的 `project.json` 面板为平铺控件，且按独立壁纸包保存预览图、配色与功耗设置（`wallpapers/*/` 中每个目录必须完全自包含并逐个导入），仓库采用以下 3 条规则划分边界：
@@ -53,10 +55,12 @@
 | `wallpapers/fluid-storm` | Fluid Storm | 开放耗散染料（Silk Dye） | 强迫耗散湍流态 | `soft-drops` / `drops-lightning`（默认）/ `lightning-only`，另设 `lightning_frequency` 独立调节自动闪电频率 | 固定为高速随机湍流（暂不设单选项控件） | 7 |
 | `wallpapers/fluid-drift` | Fluid Drift | 守恒双色相分离（Marbling） | 平静阻尼态 | 无（守恒介质） | `random-cycle`（默认）+ 4 个平静解析流场 | 10 |
 | `wallpapers/fluid-vorticity` | Fluid Vorticity | 无染料，显示涡量、速率或局部涡量平方的一半 | 周期受迫湍流 | 无 | 固定为频带随机外力，可调尺度与强度 | 12 |
+| `wallpapers/thunderhead` | Thunderhead | 体积云（非流体，光线步进） | 不适用 | 无（`lightning_frequency` 独立调节自动闪电频率） | 无，由种子决定云胞生命周期 | 7 |
+| `wallpapers/event-horizon` | Event Horizon | 弯曲时空中的光（非流体，测地线查表） | 不适用 | 无 | 无，盘面按轨道速度剪切 | 8 |
 | `wallpapers/fluid-baseline` | Fluid Baseline | 冻结的 Stage 1 上游基线 | 上游默认 | 不参与分类扩展 | 不参与分类扩展 | 0 |
 
 ## 4. 后续演进参考
 
 - **慢速随机漫游**：将“随机傅里叶强迫”从“高速湍流体制”解耦并在平静阻尼态下调平后，可作为新扰动选项加入 `Fluid Flow`。
 - **闪电与扰动进一步解耦**：后续可在单独任务中评估将闪电（及“是否附带动量推力”开关）解耦至平静流场或无背景扰动。
-- **共享源码与零打包同步校验（已落地）**：仓库保持零外部构建器/零 npm 依赖及单包静态自包含特性；跨壁纸共享底座收拢于 `shared/`（`host-bridge.js`、`controller-core.js`、`page-shell.js`、`gl.js`、Silk 渲染层与按需插拔的 `lightning.js`），通过 `python3 tools/sync_shared.py` 分发至各包，并由 `tools/verify_package.py` 与 `tools/tests/wallpaper-contract.test.js` 自动强制校验字节同步与面板分类契约。
+- **共享源码与零打包同步校验（已落地）**：仓库保持零外部构建器/零 npm 依赖及单包静态自包含特性；跨壁纸共享底座收拢于 `shared/`（`host-bridge.js`、`controller-core.js`、`page-shell.js`、`gl.js`、WebGL 2 的 `gl2.js`、Silk 渲染层与按需插拔的 `lightning.js`），通过 `python3 tools/sync_shared.py` 分发至各包，并由 `tools/verify_package.py` 与 `tools/tests/wallpaper-contract.test.js` 自动强制校验字节同步与面板分类契约。
