@@ -1,16 +1,16 @@
-// Fluid Flow: the five curated palettes, keyed by the color_palette value.
+// Shared Silk Dye palettes, keyed by the color_palette value.
 //
-// Each palette gives every renderer the same coordinated colours:
+// Each palette gives open-dye renderers the same coordinated colours:
 //   base      the deep canvas tint behind the fluid
 //   gradient  four stops the dye's hue coordinate (0..1) runs through
-//   glow      tint of soft glow (the Silk Dye bloom)
+//   glow      tint of soft glow (the Silk Dye bloom and optional flashes)
 //   specular  tint of highlights and sheen
 // Colours are display-space RGB in 0..1, written as hex for readability.
 
 (function (root) {
     'use strict';
 
-    const FluidFlow = root.FluidFlow = root.FluidFlow || {};
+    const SilkEngine = root.SilkEngine = root.SilkEngine || {};
 
     function rgb (hex) {
         const value = parseInt(hex.slice(1), 16);
@@ -52,5 +52,7 @@
         };
     }
 
-    FluidFlow.palettes = { byId: palettes, blend };
-})(window);
+    const exported = { byId: palettes, blend };
+    SilkEngine.palettes = exported;
+    if (root.FluidFlow) root.FluidFlow.palettes = exported;
+})(typeof window !== 'undefined' ? window : globalThis);

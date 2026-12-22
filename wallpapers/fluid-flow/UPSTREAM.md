@@ -25,8 +25,11 @@ rainbow colours.
 
 - **Layout**: the single upstream script is split into plain scripts loaded in
   order by `index.html` (no modules, bundler or build step):
-  `host-bridge.js`, `controller.js`, `palettes.js`, `gl.js`, `solver.js`,
-  `renderers.js`, `silk-dye.js`, `main.js`.
+  `host-bridge.js`, `controller-core.js`, `controller.js`, `palettes.js`,
+  `gl.js`, `solver.js`, `renderers.js`, `silk-dye.js`, `page-shell.js`,
+  `main.js`. Cross-cutting runtime modules are synchronized from `shared/` via
+  `tools/sync_shared.py`; `lightning.js` is omitted so `Fluid Flow` carries no
+  point-sprite discharge shaders.
 - **Simulation State Controller** (`controller.js`, new): pure JavaScript with
   no WebGL. Seeded generators, Random Cycle and five cyclic flow presets,
   timed crossfade rotation, Blank Start ignition, Flow Vitality, three-way

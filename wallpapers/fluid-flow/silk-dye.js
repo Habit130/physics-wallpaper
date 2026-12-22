@@ -22,7 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-// Fluid Flow: the Silk Dye renderer (registered as "silk-dye").
+// Shared Silk Dye renderer (registered as "silk-dye").
 //
 // Maps dye density through a filmic exposure curve (1 - e^-kd, which never
 // reaches white however much dye builds up) and its hue coordinate through the
@@ -34,7 +34,7 @@ SOFTWARE.
 (function (root) {
     'use strict';
 
-    const FluidFlow = root.FluidFlow = root.FluidFlow || {};
+    const SilkEngine = root.SilkEngine = root.SilkEngine || {};
 
     const LOOK = {
         EXPOSURE: 2.0,           // dye density to coverage
@@ -300,5 +300,5 @@ SOFTWARE.
         };
     }
 
-    FluidFlow.renderers.register('silk-dye', create);
-})(window);
+    SilkEngine.renderers.register('silk-dye', create);
+})(typeof window !== 'undefined' ? window : globalThis);

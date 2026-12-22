@@ -1,4 +1,4 @@
-// Fluid Vorticity: WallpaperMachine host bridge.
+// Shared WallpaperMachine host bridge.
 //
 // Loaded first and run synchronously in the page, so
 // window.wallpaperPropertyListener exists in global scope before the page
@@ -8,8 +8,8 @@
 // the host pause state. Deliveries that arrive before the page connects are
 // held and handed over, in arrival order, when it connects.
 //
-// Interface (Vortex.host in the page; createHostBridge() returns the same
-// shape around a fresh bridge, for the Node tests):
+// Interface (window.WallpaperHost in the page; createHostBridge() returns the
+// same shape around a fresh bridge, for the Node tests):
 //   listener.applyUserProperties(properties)
 //   listener.applyGeneralProperties(properties)
 //   listener.setPaused(isPaused)
@@ -23,12 +23,12 @@
     if (typeof module === 'object' && module.exports)
         module.exports = api;
     else {
-        const Vortex = (root.Vortex = root.Vortex || {});
         const bridge = api.createHostBridge();
         root.wallpaperPropertyListener = bridge.listener;
-        Vortex.host = {
+        root.WallpaperHost = {
             connect: bridge.connect,
             get delivered () { return bridge.delivered; },
+            createHostBridge: api.createHostBridge,
         };
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {

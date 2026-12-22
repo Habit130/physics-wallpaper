@@ -14,6 +14,11 @@ import re
 import sys
 import urllib.parse
 
+import sync_shared
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+REPO_WALLPAPERS_DIR = (REPO_ROOT / "wallpapers").resolve()
+
 MANIFEST = "project.json"
 # url("..."), url('...') or url(bare); a quoted URL may contain ")".
 CSS_URL = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"\s)]+))\s*\)""", re.IGNORECASE)
@@ -25,7 +30,25 @@ IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 # User property types a web wallpaper may declare under "general": {"properties": ...}.
 PROPERTY_TYPES = ("combo", "slider", "bool", "textinput", "color")
 
-# Every package in this repository derives from this pinned upstream commit.
+CONDITION_REF = re.compile(r"\b([A-Za-z_]\w*)\.value\b")
+CONDITION_CMP = re.compile(r"""\b([A-Za-z_]\w*)\.value\s*(?:==|!=)\s*(['"])([^'"]*)\2""")
+
+# Canonical cross-cutting control order and options from docs/taxonomy.md.
+TAXONOMY_SEQUENCE = (
+    "color_palette",
+    "dye_source",
+    "flow_pattern",
+    "initial_seed",
+    "flow_vitality",
+    "auto_rotate",
+    "mouse_mode",
+    "power_mode",
+)
+TAXONOMY_REQUIRED = ("color_palette", "initial_seed", "flow_vitality", "mouse_mode", "power_mode")
+TAXONOMY_MOUSE_OPTIONS = ["hover-drag", "drag-only", "off"]
+TAXONOMY_POWER_OPTIONS = ["eco", "balanced", "high"]
+
+# Default pinned upstream commit and allowlisted upstream registry.
 UPSTREAM_REPOSITORY = "https://github.com/PavelDoGreat/WebGL-Fluid-Simulation"
 UPSTREAM_COMMIT = "a2d292931f19d9b3b9f564e23e6c32729d2121c3"
 # The upstream LICENSE at that commit; compared with whitespace collapsed.
@@ -51,6 +74,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
+
+# Allowlisted upstream repositories -> { "commits": (...), "license": "..." }.
+# Future wallpapers derived from additional open-source solvers register their
+# pinned repository URL, 40-char commit SHA and verbatim license notice here.
+ALLOWED_UPSTREAMS = {
+    UPSTREAM_REPOSITORY: {
+        "commits": (UPSTREAM_COMMIT,),
+        "license": UPSTREAM_LICENSE,
+    },
+}
+
 LICENSE_NAMES = ("LICENSE", "LICENSE.md", "LICENSE.txt")
 PROVENANCE = "UPSTREAM.md"
 PROVENANCE_REPOSITORY = re.compile(r"^Repository:[ \t]*(\S+?)/?[ \t]*$", re.MULTILINE)
@@ -148,6 +182,30 @@ def manifest_file(package, manifest, key, problems, suffixes):
     return path
 
 
+def is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def check_condition(name, condition, properties, combo_values, where, problems):
+    if not isinstance(condition, str) or not condition.strip():
+        problems.append(f'{where} "condition" must be a non-empty string')
+        return
+    refs = CONDITION_REF.findall(condition)
+    if not refs:
+        problems.append(f'{where} "condition" must reference at least one "<property>.value"')
+        return
+    for ref in refs:
+        if ref == name:
+            problems.append(f'{where} "condition" must not reference itself')
+        elif ref not in properties:
+            problems.append(f'{where} "condition" references unknown property "{ref}"')
+    for ref, _, literal in CONDITION_CMP.findall(condition):
+        if ref in combo_values and not any(same_json_value(literal, v) for v in combo_values[ref]):
+            problems.append(
+                f'{where} "condition" compares "{ref}" against unknown option {literal!r}'
+            )
+
+
 def check_properties(manifest, problems):
     """Check the user properties under "general": {"properties": {...}}, when present."""
     general = manifest.get("general")
@@ -162,11 +220,24 @@ def check_properties(manifest, problems):
     if not isinstance(properties, dict):
         problems.append(f'{MANIFEST}: "general" "properties" must be a JSON object of named properties')
         return
-    for name, prop in properties.items():
+
+    combo_values = {}
+    conditions = []
+
+    for expected_order, (name, prop) in enumerate(properties.items()):
         where = f'{MANIFEST}: property "{name}"'
         if not isinstance(prop, dict):
             problems.append(f"{where} must be a JSON object")
             continue
+        text = prop.get("text")
+        if not isinstance(text, str) or not text.strip():
+            problems.append(f'{where} needs a non-empty "text" label')
+        order = prop.get("order")
+        if not is_int(order) or order != expected_order:
+            problems.append(f'{where} needs integer "order" {expected_order}')
+        if "condition" in prop:
+            conditions.append((name, prop["condition"], where))
+
         kind = prop.get("type")
         if kind not in PROPERTY_TYPES:
             problems.append(f'{where} has unsupported type {kind!r} (one of {", ".join(PROPERTY_TYPES)})')
@@ -176,17 +247,103 @@ def check_properties(manifest, problems):
             continue
         value = prop["value"]
         if kind == "combo":
-            check_combo(prop, where, problems)
+            values = check_combo(prop, where, problems)
+            if values is not None:
+                combo_values[name] = values
         elif kind == "slider":
-            bounds = (prop.get("min"), value, prop.get("max"))
-            if not all(is_number(number) for number in bounds) or not bounds[0] <= value <= bounds[2]:
-                problems.append(f'{where} needs numeric "min" <= "value" <= "max"')
+            check_slider(prop, value, where, problems)
         elif kind == "bool" and not isinstance(value, bool):
             problems.append(f"{where} default must be true or false")
         elif kind == "textinput" and not isinstance(value, str):
             problems.append(f"{where} default must be a string")
         elif kind == "color" and not is_color(value):
             problems.append(f'{where} default must be three numbers from 0 to 1, as "r g b"')
+
+    for name, condition, where in conditions:
+        check_condition(name, condition, properties, combo_values, where, problems)
+
+
+def check_slider(prop, value, where, problems):
+    bounds = (prop.get("min"), value, prop.get("max"))
+    if not all(is_number(number) for number in bounds) or not bounds[0] <= value <= bounds[2]:
+        problems.append(f'{where} needs numeric "min" <= "value" <= "max"')
+        return
+    fraction = prop.get("fraction")
+    if not isinstance(fraction, bool):
+        problems.append(f'{where} needs boolean "fraction"')
+        return
+    if "step" in prop:
+        step = prop["step"]
+        if not is_number(step) or step <= 0:
+            problems.append(f'{where} "step" must be a positive number')
+            return
+        if not fraction and not is_int(step):
+            problems.append(f'{where} integer slider ("fraction": false) needs integer "step"')
+    if not fraction and not all(is_int(number) for number in bounds):
+        problems.append(f'{where} integer slider ("fraction": false) needs integer bounds and default')
+
+
+def check_taxonomy_properties(manifest, problems):
+    """Check that a product wallpaper with user properties obeys docs/taxonomy.md."""
+    general = manifest.get("general")
+    if not isinstance(general, dict):
+        return
+    properties = general.get("properties")
+    if not isinstance(properties, dict) or not properties:
+        return
+
+    keys = list(properties.keys())
+    for req in TAXONOMY_REQUIRED:
+        if req not in properties:
+            problems.append(f'{MANIFEST}: taxonomy requires cross-cutting property "{req}"')
+
+    if keys and keys[0] != "color_palette":
+        problems.append(f'{MANIFEST}: taxonomy requires "color_palette" first (found "{keys[0]}")')
+    if keys and keys[-1] != "power_mode":
+        problems.append(f'{MANIFEST}: taxonomy requires "power_mode" last (found "{keys[-1]}")')
+
+    present = [key for key in TAXONOMY_SEQUENCE if key in properties]
+    indices = [keys.index(key) for key in present]
+    if indices != sorted(indices):
+        problems.append(
+            f"{MANIFEST}: cross-cutting controls must follow docs/taxonomy.md order "
+            f"({', '.join(TAXONOMY_SEQUENCE)})"
+        )
+
+    for name, prop in properties.items():
+        if not isinstance(prop, dict):
+            continue
+        if prop.get("type") == "slider" and "step" not in prop:
+            problems.append(f'{MANIFEST}: property "{name}" slider must declare "step"')
+
+    seed = properties.get("initial_seed")
+    if isinstance(seed, dict) and (seed.get("type") != "textinput" or seed.get("value") != ""):
+        problems.append(f'{MANIFEST}: "initial_seed" must be a textinput with default ""')
+
+    vitality = properties.get("flow_vitality")
+    if isinstance(vitality, dict) and (
+        vitality.get("type") != "slider"
+        or vitality.get("min") != 0
+        or vitality.get("max") != 100
+        or vitality.get("fraction") is not False
+    ):
+        problems.append(f'{MANIFEST}: "flow_vitality" must be an integer 0..100 slider')
+
+    mouse = properties.get("mouse_mode")
+    if isinstance(mouse, dict) and isinstance(mouse.get("options"), list):
+        opts = [o.get("value") for o in mouse["options"] if isinstance(o, dict)]
+        if opts != TAXONOMY_MOUSE_OPTIONS or mouse.get("value") != "hover-drag":
+            problems.append(
+                f'{MANIFEST}: "mouse_mode" must offer {TAXONOMY_MOUSE_OPTIONS} with default "hover-drag"'
+            )
+
+    power = properties.get("power_mode")
+    if isinstance(power, dict) and isinstance(power.get("options"), list):
+        opts = [o.get("value") for o in power["options"] if isinstance(o, dict)]
+        if opts != TAXONOMY_POWER_OPTIONS or power.get("value") != "balanced":
+            problems.append(
+                f'{MANIFEST}: "power_mode" must offer {TAXONOMY_POWER_OPTIONS} with default "balanced"'
+            )
 
 
 def is_color(value):
@@ -216,7 +373,7 @@ def check_combo(prop, where, problems):
     options = prop.get("options")
     if not isinstance(options, list) or not options:
         problems.append(f'{where} needs a non-empty "options" list')
-        return
+        return None
     values = []
     for index, option in enumerate(options, start=1):
         if (
@@ -225,11 +382,12 @@ def check_combo(prop, where, problems):
             or not isinstance(option.get("value"), (str, int, float, bool))
         ):
             problems.append(f'{where} option {index} needs a "label" and a "value"')
-            return
+            return None
         values.append(option["value"])
     default = prop["value"]
     if not any(same_json_value(default, value) for value in values):
         problems.append(f'{where} default {json.dumps(default)} is not one of its options')
+    return values
 
 
 def check_manifest(package, manifest, problems):
@@ -341,8 +499,6 @@ def check_references(package, base_dir, references, problems, source):
     for reference in references:
         parts = urllib.parse.urlsplit(reference.strip())
         scheme = parts.scheme.lower()
-        # Checked here as well as by the text scan, because HTML attribute values
-        # arrive decoded: `https&#58;//host` is invisible to the raw-text scan.
         if scheme == "file":
             problems.append(f"{source}: file: URL {reference} reaches outside the package")
             continue
@@ -392,29 +548,50 @@ def normalized(text):
     return " ".join(text.split())
 
 
-def check_license_and_provenance(package, problems):
+def check_license_and_provenance(package, problems, allowed_upstreams=None):
+    registry = ALLOWED_UPSTREAMS if allowed_upstreams is None else allowed_upstreams
     license_text = ""
     for name in LICENSE_NAMES:
         path = package / name
         if path.is_file():
             license_text = path.read_text(encoding="utf-8", errors="replace")
             break
-    if normalized(license_text) != normalized(UPSTREAM_LICENSE):
+
+    provenance_path = package / PROVENANCE
+    repo_entry = None
+    if not provenance_path.is_file():
+        problems.append(f"provenance record {PROVENANCE} is missing")
+    else:
+        text = provenance_path.read_text(encoding="utf-8", errors="replace")
+        repositories = PROVENANCE_REPOSITORY.findall(text)
+        if len(repositories) != 1 or repositories[0] not in registry:
+            allowed_list = ", ".join(sorted(registry))
+            problems.append(
+                f"{PROVENANCE}: needs exactly one allowlisted 'Repository:' line ({allowed_list})"
+            )
+        else:
+            repo_entry = registry[repositories[0]]
+
+        commits = PROVENANCE_COMMIT.findall(text)
+        if repo_entry is not None:
+            allowed_commits = repo_entry["commits"]
+            if len(commits) != 1 or commits[0] not in allowed_commits:
+                problems.append(
+                    f"{PROVENANCE}: needs 'Commit:' matching allowlisted SHA ({', '.join(allowed_commits)})"
+                )
+        elif len(commits) != 1 or not re.fullmatch(r"[0-9a-f]{40}", commits[0]):
+            problems.append(f"{PROVENANCE}: needs a 40-character 'Commit:' SHA")
+
+    expected_licenses = (
+        [repo_entry["license"]]
+        if repo_entry is not None
+        else [entry["license"] for entry in registry.values()]
+    )
+    norm_license = normalized(license_text)
+    if not any(norm_license == normalized(expected) for expected in expected_licenses):
         problems.append(
             f"upstream MIT license text is missing or altered (one of {', '.join(LICENSE_NAMES)})"
         )
-
-    path = package / PROVENANCE
-    if not path.is_file():
-        problems.append(f"provenance record {PROVENANCE} is missing")
-        return
-    text = path.read_text(encoding="utf-8", errors="replace")
-    repositories = PROVENANCE_REPOSITORY.findall(text)
-    if repositories != [UPSTREAM_REPOSITORY]:
-        problems.append(f"{PROVENANCE}: needs exactly one 'Repository: {UPSTREAM_REPOSITORY}' line")
-    commits = PROVENANCE_COMMIT.findall(text)
-    if commits != [UPSTREAM_COMMIT]:
-        problems.append(f"{PROVENANCE}: needs exactly one 'Commit: {UPSTREAM_COMMIT}' line")
 
 
 def line_of(text, offset):
@@ -456,18 +633,25 @@ def check_offline(package, problems):
                 )
 
 
-def verify(package):
+def verify(package, allowed_upstreams=None):
     """Return a list of contract violations for one package directory."""
     if not package.is_dir():
         return ["is not a directory"]
     problems = []
-    check_license_and_provenance(package, problems)
+    resolved = package.resolve()
+    in_repo_wallpapers = resolved.parent == REPO_WALLPAPERS_DIR
+
+    check_license_and_provenance(package, problems, allowed_upstreams=allowed_upstreams)
     check_offline(package, problems)
     manifest = load_manifest(package, problems)
     if manifest is not None:
         entry = check_manifest(package, manifest, problems)
+        if in_repo_wallpapers:
+            check_taxonomy_properties(manifest, problems)
         if entry is not None:
             check_local_assets(package, entry, problems)
+    if in_repo_wallpapers:
+        problems.extend(sync_shared.check_package_sync(resolved))
     return problems
 
 

@@ -59,4 +59,4 @@
 
 - **慢速随机漫游**：将“随机傅里叶强迫”从“高速湍流体制”解耦并在平静阻尼态下调平后，可作为新扰动选项加入 `Fluid Flow`。
 - **闪电与扰动进一步解耦**：后续可在单独任务中评估将闪电（及“是否附带动量推力”开关）解耦至平静流场或无背景扰动。
-- **共享源码与构建脚本**：当前保持零构建与静态自包含包；当正式壁纸增长至 4 个以上且共享引擎副本同步成为负担时，再单独立项引入共享源码与打包脚本。
+- **共享源码与零打包同步校验（已落地）**：仓库保持零外部构建器/零 npm 依赖及单包静态自包含特性；跨壁纸共享底座收拢于 `shared/`（`host-bridge.js`、`controller-core.js`、`page-shell.js`、`gl.js`、Silk 渲染层与按需插拔的 `lightning.js`），通过 `python3 tools/sync_shared.py` 分发至各包，并由 `tools/verify_package.py` 与 `tools/tests/wallpaper-contract.test.js` 自动强制校验字节同步与面板分类契约。
