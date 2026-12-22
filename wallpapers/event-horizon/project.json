@@ -1,0 +1,92 @@
+{
+  "title": "Event Horizon",
+  "type": "web",
+  "file": "index.html",
+  "description": "A black hole and its glowing disk, drawn with exact light paths through curved space: the far side of the disk bends up over the shadow, stars smear into arcs, and gas brightens as it swings towards you. Click to drop a clump of gas into orbit. Runs fully offline.",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "color_palette": {
+        "order": 0,
+        "text": "Color Palette",
+        "type": "combo",
+        "value": "amber-ember",
+        "options": [
+          { "label": "Amber Ember", "value": "amber-ember" },
+          { "label": "Aurora Cyan-Violet", "value": "aurora" },
+          { "label": "Rose Dusk Pink", "value": "rose-dusk" },
+          { "label": "Moonlit Silver", "value": "moonlit-silver" }
+        ]
+      },
+      "initial_seed": {
+        "order": 1,
+        "text": "Initial Seed",
+        "type": "textinput",
+        "value": ""
+      },
+      "flow_vitality": {
+        "order": 2,
+        "text": "Flow Vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 40
+      },
+      "mouse_mode": {
+        "order": 3,
+        "text": "Mouse Interaction",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          { "label": "Hover + Drag", "value": "hover-drag" },
+          { "label": "Drag Only", "value": "drag-only" },
+          { "label": "Off", "value": "off" }
+        ]
+      },
+      "view_tilt": {
+        "order": 4,
+        "text": "View Tilt",
+        "type": "slider",
+        "min": 1,
+        "max": 60,
+        "step": 1,
+        "fraction": false,
+        "value": 8
+      },
+      "size": {
+        "order": 5,
+        "text": "Size",
+        "type": "slider",
+        "min": 40,
+        "max": 160,
+        "step": 1,
+        "fraction": false,
+        "value": 100
+      },
+      "placement": {
+        "order": 6,
+        "text": "Placement",
+        "type": "combo",
+        "value": "center",
+        "options": [
+          { "label": "Center", "value": "center" },
+          { "label": "Left", "value": "left" },
+          { "label": "Right", "value": "right" }
+        ]
+      },
+      "power_mode": {
+        "order": 7,
+        "text": "Power Mode",
+        "type": "combo",
+        "value": "balanced",
+        "options": [
+          { "label": "Eco", "value": "eco" },
+          { "label": "Balanced", "value": "balanced" },
+          { "label": "High", "value": "high" }
+        ]
+      }
+    }
+  }
+}
