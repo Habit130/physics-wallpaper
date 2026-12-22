@@ -38,6 +38,6 @@ the disk is ignored.
 
 ## Runtime
 
-WebGL 2 with EXT_color_buffer_float (or half float) is required. Eco runs at 30
+WebGL 2 with EXT_color_buffer_float is required. Eco runs at 30
 FPS and 1x DPR, Balanced at 30 FPS and up to 1.5x, rising to 60 while gas or
 the pointer moves, and High at 60 FPS and up to 2x.

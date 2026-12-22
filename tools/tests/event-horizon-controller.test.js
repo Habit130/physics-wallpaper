@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const PACKAGE = path.join(__dirname, '..', '..', 'wallpapers', 'event-horizon');
-const { createController, DISK, CLUMPS, CLUMP_LIFE, VIEW, diskRate } = require(path.join(PACKAGE, 'controller.js'));
+const { createController, DISK, SPIN, CLUMPS, CLUMP_LIFE, VIEW, diskRate } = require(path.join(PACKAGE, 'controller.js'));
 const geodesics = require(path.join(PACKAGE, 'geodesics.js'));
 
 function started (settings) {
@@ -65,6 +65,33 @@ test('disk light is redshifted at rest and boosted on the approaching side', () 
     assert.ok(Math.abs(still - Math.sqrt(1 - 1.5 / r)) < 1e-12);
     assert.ok(towards > 1 && towards > still && away < still);
     assert.ok(geodesics.orbit(3) > geodesics.orbit(6));
+});
+
+test('gas that comes towards the viewer is the brighter side', () => {
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    for (const x of [0.3, 0.7]) {
+        // Follow a real clump for its direction of motion in space.
+        const c = started({ flow_vitality: 50, mouse_mode: 'hover-drag' });
+        run(c, 0.1);
+        c.click(x, 0.5);
+        const places = [];
+        let tilt;
+        run(c, 0.3, 60, f => {
+            tilt = f.camera.tilt;
+            const { radius, angle } = f.clumps[0];
+            places.push([radius * Math.cos(angle + f.camera.turn), 0, radius * Math.sin(angle + f.camera.turn)]);
+        });
+        const [from, to] = [places[0], places.at(-1)];
+        const eye = [0, Math.sin(tilt), -Math.cos(tilt)].map(v => v * VIEW.distance);
+        const approaching = dot(to.map((v, i) => v - from[i]), eye.map((v, i) => v - from[i])) > 0;
+        // Light flying straight to the eye, as the shader measures it.
+        const flight = eye.map((v, i) => v - from[i]);
+        const speed = Math.hypot(...flight);
+        const lz = dot(cross(from, flight.map(v => v / speed)), SPIN);
+        const still = geodesics.shift(5, 0);
+        assert.equal(geodesics.shift(5, lz) > still, approaching, `clump at screen x ${x}`);
+    }
 });
 
 test('the camera stays above the disk, moves slowly and never jumps', () => {

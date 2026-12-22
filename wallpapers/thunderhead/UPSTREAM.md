@@ -34,7 +34,7 @@ preview is a 1024x576 capture (Balanced, seed `cumulus`, dusk, one strike).
 
 ## Runtime and limits
 
-WebGL 2 with EXT_color_buffer_float (or half float) is required. Eco runs at 30
+WebGL 2 with EXT_color_buffer_float is required. Eco runs at 30
 FPS with a 540-row cloud image, Balanced at 810 rows and 30 FPS, rising to 60
 while lightning, ripples or the pointer move, and High at 1200 rows and 60 FPS.
 Context restoration rebuilds the cloud where the storm stood. The page reads

@@ -55,6 +55,9 @@
     const FLASH_SLOTS = 2;
     const LEAD = 0.13;         // seconds to light the cloud image before a flash shows
     const CLICK_LEAD = 0.07;
+    // Every wave and twinkle runs at a multiple of 0.01 rad/s, so the clock can
+    // wrap here unseen instead of outgrowing the shader's precision in days.
+    const WATER_LOOP = 200 * Math.PI;
     const RIPPLES = 8;
     const RIPPLE_LIFE = 7;
 
@@ -159,7 +162,7 @@
                 swap = 1;
             }
             stormTime = key.from + (key.to - key.from) * key.phase;
-            waterTime += dt;
+            waterTime = (waterTime + dt) % WATER_LOOP;
 
             for (const flash of flashes) flash.age += dt;
             flashes = flashes.filter(flash => flash.age < flash.event.duration);
@@ -282,5 +285,5 @@
         };
     }
 
-    return { createController, PROPERTY_OPTIONS, SLIDERS, DEFAULTS, POWER_PROFILES, VIEW, RIPPLES, FLASH_SLOTS, stormRate, strikeInterval };
+    return { createController, PROPERTY_OPTIONS, SLIDERS, DEFAULTS, POWER_PROFILES, VIEW, RIPPLES, FLASH_SLOTS, WATER_LOOP, stormRate, strikeInterval };
 });

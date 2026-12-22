@@ -22,7 +22,7 @@
 
     const CRITICAL = 1.5 * Math.sqrt(3); // impact parameter of the photon sphere
     const MAX_PSI = 3.25 * Math.PI;      // far enough for the third disk image
-    const MAX_ANGLE = 1.15;              // radians off the hole's centre
+    const MAX_ANGLE = 1.45;              // radians off the hole's centre; covers any screen
     const SWALLOWED = 2;
 
     // Impact parameter of a path leaving a static camera at `angle` from the hole.

@@ -43,6 +43,8 @@
 
     const VIEW = { distance: 34, fov: 0.72 };  // Schwarzschild radii; radians
     const DISK = { inner: 3, outer: 13.5 };    // from the innermost stable orbit
+    // Disk angles are atan2(z, x) and grow with time, which is a turn about -y.
+    const SPIN = [0, -1, 0];
     const MAX_DT = 1 / 20;
     const CLUMPS = 6;
     const CLUMP_LIFE = 26;
@@ -222,5 +224,5 @@
         };
     }
 
-    return { createController, PROPERTY_OPTIONS, SLIDERS, DEFAULTS, POWER_PROFILES, VIEW, DISK, CLUMPS, CLUMP_LIFE, diskRate };
+    return { createController, PROPERTY_OPTIONS, SLIDERS, DEFAULTS, POWER_PROFILES, VIEW, DISK, SPIN, CLUMPS, CLUMP_LIFE, diskRate };
 });

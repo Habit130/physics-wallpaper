@@ -23,7 +23,7 @@
         uniform vec3 bolt;
         uniform vec4 moon;       // visible, phase angle, stars, exposure
         uniform vec4 ripples[8]; // water x, z, age, strength
-        uniform float time;
+        uniform float time;    // wraps; rates below are multiples of 0.01
         out vec4 color;
 
         float hash (vec2 p) {
@@ -45,7 +45,7 @@
             if (pick < 0.985) return vec3(0.0);
             float size = (pick - 0.985) / 0.015;
             vec2 d = fract(grid) - 0.5 - (vec2(hash(cell + 7.1), hash(cell + 3.7)) - 0.5) * 0.6;
-            float twinkle = 0.86 + 0.14 * sin(time * (0.7 + 1.9 * hash(cell + 1.3)) + 40.0 * pick);
+            float twinkle = 0.86 + 0.14 * sin(time * floor(70.0 + 190.0 * hash(cell + 1.3)) * 0.01 + 40.0 * pick);
             vec3 tone = mix(vec3(1.0, 0.86, 0.72), vec3(0.72, 0.85, 1.0), hash(cell + 9.2));
             return tone * (0.02 + 0.75 * size * size * size * size) * exp(-dot(d, d) * 55.0) * twinkle
                 * smoothstep(0.02, 0.32, p.y - horizon);

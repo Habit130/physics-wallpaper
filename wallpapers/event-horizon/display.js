@@ -49,6 +49,7 @@
         uniform vec4 lens;       // camera distance, shadow edge angle, largest angle, largest psi
         uniform vec4 frameAt;    // aspect x, aspect y, horizontal offset, zoom
         uniform vec3 eye;        // unit vector from the hole to the camera
+        uniform vec3 spin;       // axis the disk turns about
         uniform vec3 right;
         uniform vec3 up;
         uniform vec4 disk;       // inner, outer, time, turn
@@ -170,9 +171,10 @@
             float angle = atan(sine, dot(ray, -eye));
             side = sine > 1e-6 ? side / sine : right;
             float s = column(angle);
-            // Angular momentum about the disk axis (y) of light flying to the eye.
+            // Angular momentum, about the axis the gas turns on, of light flying
+            // to the eye: positive where the gas comes towards the viewer.
             float b = lens.x * sine / sqrt(1.0 - 1.0 / lens.x);
-            float lz = b * dot(cross(eye, -side), vec3(0.0, 1.0, 0.0));
+            float lz = b * dot(cross(eye, -side), spin);
 
             // First crossing of the plane y = 0, then every half turn after it.
             float psi = atan(-eye.y, side.y);
@@ -292,7 +294,7 @@
 
     EventHorizon.createDisplay = function (gpu) {
         const { gl } = gpu;
-        const { VIEW, DISK, CLUMPS, CLUMP_LIFE } = EventHorizon.controller;
+        const { VIEW, DISK, SPIN, CLUMPS, CLUMP_LIFE } = EventHorizon.controller;
         const noiseProgram = gpu.program(NOISE);
         const sceneProgram = gpu.program(SCENE);
         const down = gpu.program(DOWN), up = gpu.program(UP), finish = gpu.program(FINISH);
@@ -332,8 +334,9 @@
             if (scene) [scene, ...chain].forEach(t => t.dispose());
             scene = gpu.target(w, h);
             chain = [];
-            for (let i = 0; i < levels && Math.min(w, h) >> (i + 1) >= 4; i++)
-                chain.push(gpu.target(w >> (i + 1), h >> (i + 1)));
+            // At least one level, even while a host reports a tiny page.
+            for (let i = 0; i === 0 || (i < levels && Math.min(w, h) >> (i + 1) >= 4); i++)
+                chain.push(gpu.target(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
         }
 
         function glow () {
@@ -383,7 +386,7 @@
                 paths, noise,
                 lens: [table.distance, table.edge, table.maxAngle, table.maxPsi],
                 frameAt: [aspect / short, 1 / short, framing.offset, framing.zoom],
-                eye, right, up: upward,
+                eye, spin: SPIN, right, up: upward,
                 disk: [DISK.inner, DISK.outer, frame.time % 9000, turn % (2 * Math.PI)],
                 cool: colours.cool, warm: colours.warm, hot: colours.hot, space: colours.space,
                 fov: VIEW.fov, pixel: 2 * Math.tan(VIEW.fov / 2) / framing.zoom / Math.min(scene.w, scene.h),

@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const PACKAGE = path.join(__dirname, '..', '..', 'wallpapers', 'thunderhead');
-const { createController, POWER_PROFILES, VIEW, FLASH_SLOTS, RIPPLES, stormRate, strikeInterval } = require(path.join(PACKAGE, 'controller.js'));
+const { createController, POWER_PROFILES, VIEW, FLASH_SLOTS, RIPPLES, WATER_LOOP, stormRate, strikeInterval } = require(path.join(PACKAGE, 'controller.js'));
 const weather = require(path.join(PACKAGE, 'weather.js'));
 const sky = require(path.join(PACKAGE, 'sky.js'));
 
@@ -101,6 +101,22 @@ test('Flow Vitality scales storm time, and 0 stands still while the sea keeps mo
     run(c, 5, 60, f => { water = f.time; });
     assert.equal(c.getState().stormTime, before);
     assert.ok(water > 4);
+});
+
+test('the sea clock wraps without a visible step', () => {
+    const c = started({ lightning_frequency: 0 });
+    let last = null, wraps = 0;
+    run(c, WATER_LOOP + 10, 20, ({ time, dt }) => {
+        assert.ok(time >= 0 && time < WATER_LOOP);
+        if (last !== null && time < last) {
+            wraps++;
+            // Waves run at 0.45 + 0.32 i rad/s, stars at whole hundredths.
+            for (const rate of [0.45, 0.77, 1.09, 1.41, 1.73, 2.05, 0.7, 2.59])
+                assert.ok(Math.abs(Math.sin(rate * time) - Math.sin(rate * (last + dt))) < 1e-6, `rate ${rate}`);
+        }
+        last = time;
+    });
+    assert.equal(wraps, 1);
 });
 
 test('Lightning Frequency sets the automatic cadence alone; 0 turns it off', () => {
