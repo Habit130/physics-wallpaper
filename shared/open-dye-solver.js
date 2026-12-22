@@ -30,6 +30,22 @@ SOFTWARE.
 // lazily on first turbulent step so calm wallpapers never compile turbulent
 // shaders). Optional Lightning discharges plug in via `SilkEngine.lightning`
 // when `lightning.js` is loaded alongside the solver.
+//
+// The dye field is palette-free: red holds dye density and green holds density
+// times the gradient coordinate (hue), so advection and dissipation, being
+// linear, keep hue = green / red meaningful wherever dyes mix.
+//
+// Interface (SilkEngine.solver.create(gpu, quality)):
+//   resize()          fit the fields to the canvas, keeping the fluid
+//   setQuality(q)     adopt new Power Mode budgets live; true if sizes changed
+//   clear()           empty every field
+//   splat(splats)     { x, y, dx, dy, dye, hue, sigma }; the controller's
+//                     pointer sigma relies on this pass's shape, so change both
+//   step(dt, field)   advance under the controller's force descriptor
+//   discharge(list)   stamp Lightning paths once into velocity and dye
+//   flash(tint)       composite their fading light, on the dye and by itself
+//   fields            read-only views for renderers
+//   dispose()
 
 (function (root) {
     'use strict';
@@ -54,6 +70,10 @@ SOFTWARE.
         PRESSURE: 1.0,
         PRESSURE_SCALE: 1.5,
     };
+    // Half-float dye stops decaying once a step's relative decay falls below
+    // half an ULP (2^-11): values would round back to themselves and freeze
+    // into bands. Dissipation therefore never drops below this floor, nor
+    // below a small multiple of HALF_ULP / dt.
     const DENSITY_FLOOR = 0.08;
     const HALF_ULP = Math.pow(2, -11);
     const PRIMITIVE_KINDS = { gauss: 0, mode: 1, ring: 2, gyre: 3 };
@@ -533,7 +553,7 @@ SOFTWARE.
         }
 
         function flash (tint) {
-            if (lightning) lightning.flash(tint);
+            if (lightning) lightning.flash(tint, dye.read);
         }
 
         function clear () {

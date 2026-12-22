@@ -2,6 +2,7 @@
 //
 // Rasterizes a line integral of Gaussian splats as additive point sprites so
 // cost scales with path length instead of a full-screen pass per segment.
+// While a flash lasts, its light also falls on the dye around the channel.
 // Packages that do not offer Lightning (such as Fluid Flow) omit this script
 // entirely, keeping their shader footprint minimal.
 
@@ -35,17 +36,35 @@
                 gl_FragColor = vec4(amount * exp(-dot(d, d)), 0.0);
             }
         `));
+        // The same sprites, but only as bright as the dye they fall on.
+        const litProgram = gpu.program(vertex, gpu.compileShader(gl.FRAGMENT_SHADER, `
+            precision highp float;
+            uniform sampler2D uDye;
+            uniform vec2 texel;
+            varying vec3 amount;
+            void main () {
+                vec2 d = 5.0 * (gl_PointCoord - 0.5);
+                float density = max(texture2D(uDye, gl_FragCoord.xy * texel).r, 0.0);
+                float cover = 1.0 - exp(-2.2 * density);
+                gl_FragColor = vec4(amount * exp(-dot(d, d)) * (0.03 + cover), 0.0);
+            }
+        `));
         gl.deleteShader(vertex);
         const buffer = gl.createBuffer();
         const scaledColor = new Float32Array(3);
-        const u = program.uniforms;
 
-        function draw (points, target, sigma, push, r, g, b) {
+        function draw (points, target, sigma, push, r, g, b, dye) {
             const w = target ? target.width : gl.drawingBufferWidth;
             const h = target ? target.height : gl.drawingBufferHeight;
             gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fbo : null);
             gl.viewport(0, 0, w, h);
-            program.bind();
+            const active = dye ? litProgram : program;
+            const u = active.uniforms;
+            active.bind();
+            if (dye) {
+                gl.uniform1i(u.uDye, dye.attach(0));
+                gl.uniform2f(u.texel, 1 / w, 1 / h);
+            }
             gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
             gl.bufferData(gl.ARRAY_BUFFER, points, gl.STREAM_DRAW);
             gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
@@ -68,6 +87,7 @@
         function dispose () {
             gl.deleteBuffer(buffer);
             program.dispose();
+            litProgram.dispose();
         }
 
         return { draw, dispose };
@@ -94,6 +114,25 @@
         return new Float32Array(points);
     }
 
+    // The channel as a few dozen wide lights: merges runs of brush points,
+    // because a large sprite per point would repaint the screen hundreds of times.
+    function lightPoints (points) {
+        const RUN = 32;
+        const lights = [];
+        for (let i = 0; i < points.length; i += RUN * 4) {
+            const end = Math.min(points.length, i + RUN * 4);
+            let x = 0, y = 0, length = 0;
+            for (let j = i; j < end; j += 4) {
+                const weight = Math.hypot(points[j + 2], points[j + 3]);
+                x += points[j] * weight;
+                y += points[j + 1] * weight;
+                length += weight;
+            }
+            if (length > 0) lights.push(x / length, y / length, length, 0);
+        }
+        return new Float32Array(lights);
+    }
+
     function create (gpu) {
         const gl = gpu.gl;
         let brush = null;
@@ -116,16 +155,18 @@
                 const points = brushPoints(strike.paths, gl.drawingBufferWidth / gl.drawingBufferHeight);
                 brush.draw(points, velocityTarget, 0.016, strike.push, 0, 0, 0);
                 brush.draw(points, dyeTarget, 0.0045, 0, strike.dye, strike.dye * strike.hue, 0);
-                flashes.push({ points, age: 0, firstDraw: null });
+                flashes.push({ points, lights: lightPoints(points), age: 0, firstDraw: null });
             }
         }
 
-        function flash (tint) {
+        function flash (tint, dye) {
             if (!flashes.length) return;
             for (const f of flashes) {
                 if (f.firstDraw === null) f.firstDraw = f.age;
                 const fade = f.age === f.firstDraw ? 0 : Math.max(0, f.age - FLASH_PEAK);
                 const light = Math.pow(1 - fade / (FLASH_DURATION - FLASH_PEAK), 2);
+                const spill = light * 1.5;
+                brush.draw(f.lights, null, 0.13, 0, tint[0] * spill, tint[1] * spill, tint[2] * spill, dye);
                 brush.draw(f.points, null, 0.0018, 0, light, light, light);
                 const glow = light * 0.45;
                 brush.draw(f.points, null, 0.012, 0, tint[0] * glow, tint[1] * glow, tint[2] * glow);
