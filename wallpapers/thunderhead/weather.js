@@ -164,7 +164,9 @@
             ]);
         }
         const strokes = [];
-        const count = ground ? 2 + Math.floor(random() * 3) : 2 + Math.floor(random() * 4);
+        // Three strokes at most, well apart: photosensitivity guidance allows no
+        // more than three flashes in any one second.
+        const count = 2 + Math.floor(random() * 2);
         let at = 0;
         for (let i = 0; i < count; i++) {
             const strength = i === 0 ? 1 : 0.35 + 0.5 * random();
@@ -175,7 +177,7 @@
                     : [0, 1, 2].map(k => strength * (k === (i + (heading > 0 ? 0 : 2)) % 3 ? 1 : 0.22 + 0.3 * random())),
                 channel: ground ? strength : 0,
             });
-            at += 0.12 + 0.13 * random();
+            at += 0.18 + 0.16 * random();
         }
         return { emitters, paths, foot, z: near - 0.4, strokes, duration: at + 0.75 };
     }

@@ -133,7 +133,7 @@ test('Lightning Frequency sets the automatic cadence alone; 0 turns it off', () 
     assert.ok(busy > calm * 1.4, `100 gives ${busy}`);
 });
 
-test('a flash is fully lit before it shows, flickers without strobing, and ends', () => {
+test('a flash is fully lit before it shows, and ends', () => {
     const c = started({ lightning_frequency: 0 });
     run(c, 1);
     assert.equal(c.click(0.4, 0.5), true);
@@ -144,14 +144,28 @@ test('a flash is fully lit before it shows, flickers without strobing, and ends'
     dark.forEach(f => assert.deepEqual(f.light, [0, 0, 0]));
     const total = seen.map(f => f.light[0] + f.light[1] + f.light[2]);
     assert.ok(Math.max(...total) > 0.9);
-    // No more than three swings from bright to near dark in any one second.
-    let falls = 0, high = false;
-    for (const v of total) {
-        if (v > 0.6) high = true;
-        else if (v < 0.06 && high) { falls++; high = false; }
-    }
-    assert.ok(falls <= 3, `${falls} full swings`);
     assert.equal(c.getState().flashes, 0);
+});
+
+test('automatic lightning never flashes more than three times in any second', () => {
+    for (let seed = 0; seed < 12; seed++) {
+        const c = started({ initial_seed: `flicker ${seed}`, lightning_frequency: 100 });
+        // A fall is a drop of 0.2 from the latest peak, however bright it stays.
+        const falls = [];
+        let time = 0, peak = 0, low = 0, armed = false, strikes = 0;
+        run(c, 180, 60, frame => {
+            time += frame.dt;
+            const v = frame.flashes.reduce((sum, f) => sum + f.light[0] + f.light[1] + f.light[2], 0);
+            frame.flashes.forEach(f => { strikes = Math.max(strikes, f.id); });
+            if (!armed && v > low + 0.2) { armed = true; peak = v; }
+            if (armed) peak = Math.max(peak, v);
+            else low = Math.min(low, v);
+            if (armed && v < peak - 0.2) { falls.push(time); armed = false; low = v; }
+        });
+        assert.ok(strikes > 20 && falls.length > strikes);
+        for (let i = 3; i < falls.length; i++)
+            assert.ok(falls[i] - falls[i - 3] > 1, `seed ${seed}: four falls within ${(falls[i] - falls[i - 3]).toFixed(2)} s`);
+    }
 });
 
 test('at most two flashes at once, each in its own slot', () => {
