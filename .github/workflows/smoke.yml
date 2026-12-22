@@ -1,9 +1,9 @@
 # Product CI: runs scripts/smoke.sh, the repository's registered behaviour
-# check (package contract, verifier unit tests, both controller suites; see
-# docs/build.md). It reports one check named "smoke" on each pull request
-# head and on each commit landed on main, so the default branch can require
-# it. Work branches are covered through their pull request only, which keeps
-# exactly one "smoke" run per commit.
+# check (package contract, verifier unit tests and every JavaScript suite in
+# tools/tests; see docs/build.md). It reports one check named "smoke" on each
+# pull request head and on each commit landed on main, so the default branch
+# can require it. Work branches are covered through their pull request only,
+# which keeps exactly one "smoke" run per commit.
 name: smoke
 
 on:

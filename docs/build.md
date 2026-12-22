@@ -1,6 +1,6 @@
 # Build and verification
 
-How to build and verify the wallpaper packages. Keep it in step with the checks: `scripts/smoke.sh` runs the package contract, the verifier unit tests and the Fluid Flow and Fluid Drift controller tests from the table below, and agov registers that script as this repository's required check (`AGENTS.md`, section 协作与交付). For the wallpaper classification and control-layout benchmark, see `docs/taxonomy.md`.
+How to build and verify the wallpaper packages. Keep it in step with the checks: `scripts/smoke.sh` runs every check in the table below, and agov registers that script as this repository's required check (`AGENTS.md`, section 协作与交付). For the wallpaper classification and control-layout benchmark, see `docs/taxonomy.md`.
 
 ## Commands
 
@@ -13,15 +13,17 @@ The product is static web wallpaper packages under `wallpapers/`, one directory 
 | Verifier unit tests | `python3 -m unittest discover -s tools/tests -v` | Exit 0 and `OK` |
 | Fluid Flow controller tests | `node --test tools/tests/fluid-flow-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
 | Fluid Drift controller tests | `node --test tools/tests/fluid-drift-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
-| Fluid Storm controller tests | `node --test tools/tests/fluid-storm-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
-| Fluid Vorticity controller tests | `node --test tools/tests/fluid-vorticity-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
-| Thunderhead controller tests | `node --test tools/tests/thunderhead-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
-| Event Horizon controller tests | `node --test tools/tests/event-horizon-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
-| Cross-package contract & page shell tests | `node --test tools/tests/wallpaper-contract.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
+| Fluid Storm controller tests | `node --test tools/tests/fluid-storm-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
+| Fluid Vorticity controller tests | `node --test tools/tests/fluid-vorticity-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
+| Thunderhead controller tests | `node --test tools/tests/thunderhead-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
+| Event Horizon controller tests | `node --test tools/tests/event-horizon-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
+| Cross-package contract & page shell tests | `node --test tools/tests/wallpaper-contract.test.js` | Exit 0, a non-zero test count and `fail 0` |
 
-To run the four `smoke.sh` checks in order, stopping at the first failure: `sh scripts/smoke.sh` (exit 0 when all pass).
+To run them all, stopping at the first failing step: `sh scripts/smoke.sh` (exit 0 when all pass). The package contract step includes the shared module sync check, and one `node --test` run covers all the JavaScript test files.
 
-Name each test file as above: Node.js versions differ in how they expand a directory or glob given to `--test`. The Fluid Flow controller tests load `wallpapers/fluid-flow/controller.js`, the Simulation State Controller, and check through its public interface, `step(dt)` returning `{ clear, field, splats }`, plus `tick(nowMs)`, `applyGeneralProperties`, the pause setters, `contextRestored`, `getState` and the exported `POWER_PROFILES`; they also load `wallpapers/fluid-flow/host-bridge.js` through its `createHostBridge` factory. They read the Driving Field descriptor (`field`) with a JavaScript copy of the solver's force-pass formula (`solver.js`), so a change to one needs the same change to the other. The splat `sigma` convention is shared the same way: the controller converts the pointer's upstream radius to `sigma`, and the solver's splat pass turns `sigma` back into the upstream shader metric; the tests pin only the controller side. They cover:
+`smoke.sh` picks up new tests by name: `tools/tests/*.test.js` for Node.js and `tools/tests/test_*.py` for Python, both directly in `tools/tests`. It fails before running anything if that directory holds a file it would not run, such as `foo.spec.js` or a test in a subdirectory. The exceptions are helper modules in `tools/tests/helpers/` (without `test` in the name) and `fluid-vorticity-gpu.js`, which runs in a browser (see Fluid Vorticity browser and GPU checks). Add a row to the table for each new test file.
+
+To run one test file, name it as above: Node.js versions differ in how they expand a directory or glob given to `--test`. The Fluid Flow controller tests load `wallpapers/fluid-flow/controller.js`, the Simulation State Controller, and check through its public interface, `step(dt)` returning `{ clear, field, splats }`, plus `tick(nowMs)`, `applyGeneralProperties`, the pause setters, `contextRestored`, `getState` and the exported `POWER_PROFILES`; they also load `wallpapers/fluid-flow/host-bridge.js` through its `createHostBridge` factory. They read the Driving Field descriptor (`field`) with a JavaScript copy of the solver's force-pass formula (`solver.js`), so a change to one needs the same change to the other. The splat `sigma` convention is shared the same way: the controller converts the pointer's upstream radius to `sigma`, and the solver's splat pass turns `sigma` back into the upstream shader metric; the tests pin only the controller side. They cover:
 
 - `Initial Seed` determinism of both the Driving Field and the dye drops;
 - the five presets: distinct flow structures that keep evolving, never loop with any period from 20 seconds to 5 minutes, reach the whole interior, and calm toward the walls with no wall jets;
