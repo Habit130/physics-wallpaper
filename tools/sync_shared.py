@@ -90,6 +90,12 @@ SHARED_TARGETS = {
         "page-shell.js": "page-shell.js",
         "gl2.js": "gl2.js",
     },
+    "murmuration": {
+        "host-bridge.js": "host-bridge.js",
+        "controller-core.js": "controller-core.js",
+        "page-shell.js": "page-shell.js",
+        "gl2.js": "gl2.js",
+    },
 }
 
 

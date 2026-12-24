@@ -58,7 +58,7 @@
     const DRIFT = 0.0010;      // how far the kill rate differs across the screen
     const BREATH = 0.0002;     // and how far a chosen pattern's sways in time
     const MAX_DT = 1 / 20;
-    const MAX_STEPS = 40;
+    const MAX_STEPS = 53;     // full speed at MAX_DT
     const MAX_DABS = 8;
     const WAKE_SECONDS = 2;
     // Even at speed 0 the reaction runs this long after a touch, and after a

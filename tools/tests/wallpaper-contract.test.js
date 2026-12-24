@@ -282,7 +282,7 @@ const PACKAGES = discoverProductPackages();
 
 test('discovers every product wallpaper under wallpapers/', () => {
     assert.deepEqual(PACKAGES.map(p => p.name), [
-        'clearwater', 'event-horizon', 'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity', 'morphogen', 'thunderhead',
+        'clearwater', 'event-horizon', 'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity', 'morphogen', 'murmuration', 'thunderhead',
     ]);
 });
 

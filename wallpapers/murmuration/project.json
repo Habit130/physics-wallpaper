@@ -1,0 +1,200 @@
+{
+  "title": "Murmuration",
+  "type": "web",
+  "file": "index.html",
+  "description": "黄昏时分，成千上万只椋鸟在湖面、远山或芦苇荡上空盘旋，时而聚成一团，时而拉成长带，偶尔有猎鹰闯入。鼠标经过会惊散鸟群，随后它们自己合拢。完全离线运行。",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "section_look": {
+        "order": 0,
+        "text": "ui_pw_section_look",
+        "type": "group"
+      },
+      "color_palette": {
+        "order": 1,
+        "text": "ui_pw_color_palette",
+        "type": "combo",
+        "value": "amber",
+        "options": [
+          {
+            "label": "ui_pw_color_palette_amber",
+            "value": "amber"
+          },
+          {
+            "label": "ui_pw_color_palette_rose",
+            "value": "rose"
+          },
+          {
+            "label": "ui_pw_color_palette_blue_hour",
+            "value": "blue-hour"
+          },
+          {
+            "label": "ui_pw_color_palette_mist",
+            "value": "mist"
+          }
+        ]
+      },
+      "landscape": {
+        "order": 2,
+        "text": "ui_pw_landscape",
+        "type": "combo",
+        "value": "lake",
+        "options": [
+          {
+            "label": "ui_pw_landscape_lake",
+            "value": "lake"
+          },
+          {
+            "label": "ui_pw_landscape_hills",
+            "value": "hills"
+          },
+          {
+            "label": "ui_pw_landscape_reeds",
+            "value": "reeds"
+          }
+        ]
+      },
+      "flock_size": {
+        "order": 3,
+        "text": "ui_pw_flock_size",
+        "type": "slider",
+        "min": 10,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 40
+      },
+      "section_motion": {
+        "order": 4,
+        "text": "ui_pw_section_motion",
+        "type": "group"
+      },
+      "flow_vitality": {
+        "order": 5,
+        "text": "ui_pw_flow_vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 40
+      },
+      "cohesion": {
+        "order": 6,
+        "text": "ui_pw_cohesion",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 40
+      },
+      "section_general": {
+        "order": 7,
+        "text": "ui_pw_section_general",
+        "type": "group"
+      },
+      "mouse_mode": {
+        "order": 8,
+        "text": "ui_pw_mouse_mode",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          {
+            "label": "ui_pw_mouse_mode_hover_drag",
+            "value": "hover-drag"
+          },
+          {
+            "label": "ui_pw_mouse_mode_drag_only",
+            "value": "drag-only"
+          },
+          {
+            "label": "ui_pw_mouse_mode_off",
+            "value": "off"
+          }
+        ]
+      },
+      "power_mode": {
+        "order": 9,
+        "text": "ui_pw_power_mode",
+        "type": "combo",
+        "value": "balanced",
+        "options": [
+          {
+            "label": "ui_pw_power_mode_eco",
+            "value": "eco"
+          },
+          {
+            "label": "ui_pw_power_mode_balanced",
+            "value": "balanced"
+          },
+          {
+            "label": "ui_pw_power_mode_high",
+            "value": "high"
+          }
+        ]
+      },
+      "initial_seed": {
+        "order": 10,
+        "text": "ui_pw_initial_seed",
+        "type": "textinput",
+        "value": ""
+      }
+    },
+    "localization": {
+      "zh-chs": {
+        "ui_pw_section_look": "画面",
+        "ui_pw_color_palette": "配色",
+        "ui_pw_color_palette_amber": "金色黄昏",
+        "ui_pw_color_palette_rose": "粉紫晚霞",
+        "ui_pw_color_palette_blue_hour": "蓝调时刻",
+        "ui_pw_color_palette_mist": "晨雾",
+        "ui_pw_landscape": "风景",
+        "ui_pw_landscape_lake": "湖面",
+        "ui_pw_landscape_hills": "远山",
+        "ui_pw_landscape_reeds": "芦苇荡",
+        "ui_pw_flock_size": "鸟群大小<br><small>100 约为 6000 只</small>",
+        "ui_pw_section_motion": "动态",
+        "ui_pw_flow_vitality": "速度<br><small>0 为静止</small>",
+        "ui_pw_cohesion": "聚拢程度<br><small>越高越成团，越低越拉长</small>",
+        "ui_pw_section_general": "互动与性能",
+        "ui_pw_mouse_mode": "鼠标互动",
+        "ui_pw_mouse_mode_hover_drag": "移动与拖动",
+        "ui_pw_mouse_mode_drag_only": "仅拖动",
+        "ui_pw_mouse_mode_off": "关闭",
+        "ui_pw_power_mode": "画质与功耗",
+        "ui_pw_power_mode_eco": "省电",
+        "ui_pw_power_mode_balanced": "均衡",
+        "ui_pw_power_mode_high": "高画质",
+        "ui_pw_initial_seed": "画面种子<br><small>同一文字重现同一画面，留空则每次随机</small>"
+      },
+      "en-us": {
+        "ui_pw_section_look": "Look",
+        "ui_pw_color_palette": "Colors",
+        "ui_pw_color_palette_amber": "Golden Dusk",
+        "ui_pw_color_palette_rose": "Pink Dusk",
+        "ui_pw_color_palette_blue_hour": "Blue Hour",
+        "ui_pw_color_palette_mist": "Morning Mist",
+        "ui_pw_landscape": "Landscape",
+        "ui_pw_landscape_lake": "Lake",
+        "ui_pw_landscape_hills": "Hills",
+        "ui_pw_landscape_reeds": "Reeds",
+        "ui_pw_flock_size": "Flock Size<br><small>100 is about 6000 birds</small>",
+        "ui_pw_section_motion": "Motion",
+        "ui_pw_flow_vitality": "Speed<br><small>0 is still</small>",
+        "ui_pw_cohesion": "Closeness<br><small>High is a ball, low is a long ribbon</small>",
+        "ui_pw_section_general": "Interaction & Power",
+        "ui_pw_mouse_mode": "Mouse",
+        "ui_pw_mouse_mode_hover_drag": "Move & Drag",
+        "ui_pw_mouse_mode_drag_only": "Drag Only",
+        "ui_pw_mouse_mode_off": "Off",
+        "ui_pw_power_mode": "Quality",
+        "ui_pw_power_mode_eco": "Low Power",
+        "ui_pw_power_mode_balanced": "Balanced",
+        "ui_pw_power_mode_high": "High Quality",
+        "ui_pw_initial_seed": "Seed<br><small>The same text replays the same scene; empty is random</small>"
+      }
+    }
+  }
+}
