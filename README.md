@@ -16,6 +16,6 @@
 
 ## 文档
 
-- 分类基准：[docs/taxonomy.md](docs/taxonomy.md)（后续新增壁纸、注入方式、扰动方式与配置项需遵循该规范）
+- 分类基准：[docs/taxonomy.md](docs/taxonomy.md)（后续新增壁纸、注入方式、扰动方式与配置项需遵循该规范，设置面板的分组与用词见第 5 节）
 - 构建与验证：[docs/build.md](docs/build.md)
 - GitHub 仓库：https://github.com/Habit130/physics-wallpaper

@@ -2,70 +2,248 @@
   "title": "Fluid Vorticity",
   "type": "web",
   "file": "index.html",
-  "description": "Live periodic 2D turbulence. Cool clockwise, warm counterclockwise. Inspect signed vorticity, speed or enstrophy density with optional contours and a calibrated scale. WebGL 2 with floating point render targets required.",
+  "description": "实时计算的二维湍流：冷色为顺时针旋转，暖色为逆时针。可切换显示流速与旋转强度，也可打开等值线和色标。需要 WebGL 2 浮点渲染支持。",
   "preview": "preview.jpg",
   "general": {
     "properties": {
+      "section_look": {
+        "order": 0,
+        "text": "ui_pw_section_look",
+        "type": "group"
+      },
       "color_palette": {
-        "order": 0, "text": "Color Palette", "type": "combo", "value": "tide",
+        "order": 1,
+        "text": "ui_pw_color_palette",
+        "type": "combo",
+        "value": "tide",
         "options": [
-          { "label": "Glacier & Amber", "value": "tide" },
-          { "label": "Jade & Rose", "value": "jade" },
-          { "label": "Blue & Red on Ivory", "value": "paper" }
-        ]
-      },
-      "initial_seed": {
-        "order": 1, "text": "Initial Seed", "type": "textinput", "value": ""
-      },
-      "flow_vitality": {
-        "order": 2, "text": "Flow Vitality", "type": "slider", "min": 0, "max": 100, "step": 1, "fraction": false, "value": 50
-      },
-      "mouse_mode": {
-        "order": 3, "text": "Mouse Interaction", "type": "combo", "value": "hover-drag",
-        "options": [
-          { "label": "Hover + Drag", "value": "hover-drag" },
-          { "label": "Drag Only", "value": "drag-only" },
-          { "label": "Off", "value": "off" }
+          {
+            "label": "ui_pw_color_palette_tide",
+            "value": "tide"
+          },
+          {
+            "label": "ui_pw_color_palette_jade",
+            "value": "jade"
+          },
+          {
+            "label": "ui_pw_color_palette_paper",
+            "value": "paper"
+          }
         ]
       },
       "field": {
-        "order": 4, "text": "Field", "type": "combo", "value": "vorticity",
+        "order": 2,
+        "text": "ui_pw_field",
+        "type": "combo",
+        "value": "vorticity",
         "options": [
-          { "label": "Signed Vorticity", "value": "vorticity" },
-          { "label": "Speed", "value": "speed" },
-          { "label": "Enstrophy Density", "value": "enstrophy" }
+          {
+            "label": "ui_pw_field_vorticity",
+            "value": "vorticity"
+          },
+          {
+            "label": "ui_pw_field_speed",
+            "value": "speed"
+          },
+          {
+            "label": "ui_pw_field_enstrophy",
+            "value": "enstrophy"
+          }
         ]
       },
+      "color_range": {
+        "order": 3,
+        "text": "ui_pw_color_range",
+        "type": "slider",
+        "min": 20,
+        "max": 300,
+        "step": 1,
+        "fraction": false,
+        "value": 100
+      },
+      "contours": {
+        "order": 4,
+        "text": "ui_pw_contours",
+        "type": "bool",
+        "value": false
+      },
+      "color_bar": {
+        "order": 5,
+        "text": "ui_pw_color_bar",
+        "type": "bool",
+        "value": false
+      },
+      "section_motion": {
+        "order": 6,
+        "text": "ui_pw_section_motion",
+        "type": "group"
+      },
+      "flow_vitality": {
+        "order": 7,
+        "text": "ui_pw_flow_vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 50
+      },
       "forcing_scale": {
-        "order": 5, "text": "Forcing Scale", "type": "combo", "value": "medium",
+        "order": 8,
+        "text": "ui_pw_forcing_scale",
+        "type": "combo",
+        "value": "medium",
         "options": [
-          { "label": "Large", "value": "large" },
-          { "label": "Medium", "value": "medium" },
-          { "label": "Small", "value": "small" }
+          {
+            "label": "ui_pw_forcing_scale_large",
+            "value": "large"
+          },
+          {
+            "label": "ui_pw_forcing_scale_medium",
+            "value": "medium"
+          },
+          {
+            "label": "ui_pw_forcing_scale_small",
+            "value": "small"
+          }
         ]
       },
       "viscosity": {
-        "order": 6, "text": "Viscosity (10⁻⁶ L²/s)", "type": "slider", "min": 1, "max": 100, "step": 1, "fraction": false, "value": 1
+        "order": 9,
+        "text": "ui_pw_viscosity",
+        "type": "slider",
+        "min": 1,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 1
       },
       "drag": {
-        "order": 7, "text": "Linear Drag (0.01/s)", "type": "slider", "min": 1, "max": 50, "step": 1, "fraction": false, "value": 2
+        "order": 10,
+        "text": "ui_pw_drag",
+        "type": "slider",
+        "min": 1,
+        "max": 50,
+        "step": 1,
+        "fraction": false,
+        "value": 2
       },
-      "color_range": {
-        "order": 8, "text": "Color Range (%)", "type": "slider", "min": 20, "max": 300, "step": 1, "fraction": false, "value": 100
+      "section_general": {
+        "order": 11,
+        "text": "ui_pw_section_general",
+        "type": "group"
       },
-      "contours": {
-        "order": 9, "text": "Contour Lines", "type": "bool", "value": false
-      },
-      "color_bar": {
-        "order": 10, "text": "Color Bar", "type": "bool", "value": false
+      "mouse_mode": {
+        "order": 12,
+        "text": "ui_pw_mouse_mode",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          {
+            "label": "ui_pw_mouse_mode_hover_drag",
+            "value": "hover-drag"
+          },
+          {
+            "label": "ui_pw_mouse_mode_drag_only",
+            "value": "drag-only"
+          },
+          {
+            "label": "ui_pw_mouse_mode_off",
+            "value": "off"
+          }
+        ]
       },
       "power_mode": {
-        "order": 11, "text": "Power Mode", "type": "combo", "value": "balanced",
+        "order": 13,
+        "text": "ui_pw_power_mode",
+        "type": "combo",
+        "value": "balanced",
         "options": [
-          { "label": "Eco", "value": "eco" },
-          { "label": "Balanced", "value": "balanced" },
-          { "label": "High", "value": "high" }
+          {
+            "label": "ui_pw_power_mode_eco",
+            "value": "eco"
+          },
+          {
+            "label": "ui_pw_power_mode_balanced",
+            "value": "balanced"
+          },
+          {
+            "label": "ui_pw_power_mode_high",
+            "value": "high"
+          }
         ]
+      },
+      "initial_seed": {
+        "order": 14,
+        "text": "ui_pw_initial_seed",
+        "type": "textinput",
+        "value": ""
+      }
+    },
+    "localization": {
+      "zh-chs": {
+        "ui_pw_section_look": "画面",
+        "ui_pw_color_palette": "配色",
+        "ui_pw_color_palette_tide": "冰川琥珀",
+        "ui_pw_color_palette_jade": "翡翠玫瑰",
+        "ui_pw_color_palette_paper": "象牙红蓝",
+        "ui_pw_field": "显示内容",
+        "ui_pw_field_vorticity": "旋转方向",
+        "ui_pw_field_speed": "流速",
+        "ui_pw_field_enstrophy": "旋转强度",
+        "ui_pw_color_range": "色彩跨度<br><small>越小颜色越浓</small>",
+        "ui_pw_contours": "等值线",
+        "ui_pw_color_bar": "数值色标",
+        "ui_pw_section_motion": "动态",
+        "ui_pw_flow_vitality": "速度<br><small>0 为静止</small>",
+        "ui_pw_forcing_scale": "漩涡大小",
+        "ui_pw_forcing_scale_large": "大",
+        "ui_pw_forcing_scale_medium": "中",
+        "ui_pw_forcing_scale_small": "小",
+        "ui_pw_viscosity": "黏稠度<br><small>越大细节越柔和</small>",
+        "ui_pw_drag": "阻力<br><small>越大越快平息</small>",
+        "ui_pw_section_general": "互动与性能",
+        "ui_pw_mouse_mode": "鼠标互动",
+        "ui_pw_mouse_mode_hover_drag": "移动与拖动",
+        "ui_pw_mouse_mode_drag_only": "仅拖动",
+        "ui_pw_mouse_mode_off": "关闭",
+        "ui_pw_power_mode": "画质与功耗",
+        "ui_pw_power_mode_eco": "省电",
+        "ui_pw_power_mode_balanced": "均衡",
+        "ui_pw_power_mode_high": "高画质",
+        "ui_pw_initial_seed": "画面种子<br><small>同一文字重现同一画面，留空则每次随机</small>"
+      },
+      "en-us": {
+        "ui_pw_section_look": "Look",
+        "ui_pw_color_palette": "Colors",
+        "ui_pw_color_palette_tide": "Glacier & Amber",
+        "ui_pw_color_palette_jade": "Jade & Rose",
+        "ui_pw_color_palette_paper": "Red & Blue on Ivory",
+        "ui_pw_field": "Show",
+        "ui_pw_field_vorticity": "Spin Direction",
+        "ui_pw_field_speed": "Flow Speed",
+        "ui_pw_field_enstrophy": "Spin Strength",
+        "ui_pw_color_range": "Color Range<br><small>Lower gives stronger color</small>",
+        "ui_pw_contours": "Contour Lines",
+        "ui_pw_color_bar": "Color Scale",
+        "ui_pw_section_motion": "Motion",
+        "ui_pw_flow_vitality": "Speed<br><small>0 is still</small>",
+        "ui_pw_forcing_scale": "Vortex Size",
+        "ui_pw_forcing_scale_large": "Large",
+        "ui_pw_forcing_scale_medium": "Medium",
+        "ui_pw_forcing_scale_small": "Small",
+        "ui_pw_viscosity": "Thickness<br><small>Higher softens fine detail</small>",
+        "ui_pw_drag": "Drag<br><small>Higher calms the flow sooner</small>",
+        "ui_pw_section_general": "Interaction & Power",
+        "ui_pw_mouse_mode": "Mouse",
+        "ui_pw_mouse_mode_hover_drag": "Move & Drag",
+        "ui_pw_mouse_mode_drag_only": "Drag Only",
+        "ui_pw_mouse_mode_off": "Off",
+        "ui_pw_power_mode": "Quality",
+        "ui_pw_power_mode_eco": "Low Power",
+        "ui_pw_power_mode_balanced": "Balanced",
+        "ui_pw_power_mode_high": "High Quality",
+        "ui_pw_initial_seed": "Seed<br><small>The same text replays the same scene; empty is random</small>"
       }
     }
   }

@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const controls = require('./helpers/controls.js');
 
 const REPO_ROOT = path.join(__dirname, '..', '..');
 const WALLPAPERS_DIR = path.join(REPO_ROOT, 'wallpapers');
@@ -293,7 +294,7 @@ for (const pkg of PACKAGES) {
         assert.ok(DEFAULTS && typeof DEFAULTS === 'object');
         assert.deepEqual(Object.keys(POWER_PROFILES).sort(), ['balanced', 'eco', 'high']);
 
-        const props = pkg.manifest.general.properties;
+        const props = controls(pkg.manifest);
         const c = createController({ entropy: () => 0.25 });
         const state = c.getState();
         assert.deepEqual(state.settings, DEFAULTS);
@@ -310,6 +311,11 @@ for (const pkg of PACKAGES) {
                 c.applyUserProperties({ [key]: { value: prop.value } });
             }
         }
+
+        // The host hands over every manifest entry, headings included, and a
+        // heading changes nothing.
+        assert.deepEqual(c.applyUserProperties(pkg.manifest.general.properties), { reset: false });
+        assert.deepEqual(c.getState().settings, DEFAULTS);
 
         // Host FPS cap parsing, malformed value rejection and three-source pause machine.
         assert.equal(c.applyGeneralProperties({ fps: { value: '24' } }).hostFps, 24);
