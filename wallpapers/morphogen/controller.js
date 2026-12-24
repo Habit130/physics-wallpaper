@@ -62,7 +62,8 @@
     const MAX_DABS = 8;
     const WAKE_SECONDS = 2;
     // Even at speed 0 the reaction runs this long after a touch, and after a
-    // start, so a still picture is a finished one.
+    // start or a new pattern or size, so a still picture is a finished one.
+    // GROW_SECONDS is for pattern size 100; smaller ones have further to go.
     const HEAL_SECONDS = 8;
     const GROW_SECONDS = 40;
     const SEEDS = 24;
@@ -85,7 +86,7 @@
             dabs = [];
             last = null;
             awake = 0;
-            healing = GROW_SECONDS;
+            healing = growth();
             climate = target();
         }
 
@@ -102,6 +103,8 @@
             return at < 1 ? mix(spots, maze, at) : mix(maze, coral, at - 1);
         }
 
+        function growth () { return GROW_SECONDS * Math.max(1, 100 / settings.pattern_size); }
+
         function frameCap () {
             const { fpsCap, calmFps } = POWER_PROFILES[settings.power_mode];
             return calmFps && awake <= 0 ? calmFps : fpsCap;
@@ -117,7 +120,7 @@
         const lifecycle = core.createLifecycle({
             getProfileFpsCap: frameCap,
             onPauseEnter () { last = null; dabs = []; },
-            onContextRestored () { clearPending = true; healing = GROW_SECONDS; },
+            onContextRestored () { clearPending = true; healing = growth(); },
             runTimedStep: elapsed => retiming(() => step(Math.min(MAX_DT, Math.max(0, elapsed)))),
         });
 
@@ -125,19 +128,19 @@
         function tall () { return Math.max(1, 1 / aspect); }
 
         function step (dt) {
-            const pace = settings.flow_vitality / 40;
+            const pace = settings.flow_vitality / 40, reacting = healing > 0 ? Math.max(1, pace) : pace;
             age += dt * pace;
             const want = target(), ease = 1 - Math.exp(-dt / 6);
             climate.feed += (want.feed - climate.feed) * ease;
             climate.kill += (want.kill - climate.kill) * ease;
             // A sprout disturbs a full sheet a little and repopulates a bare one.
-            untilSprout -= dt * pace;
+            untilSprout -= dt * reacting;
             if (untilSprout <= 0) {
                 untilSprout = SPROUT_SECONDS * (0.6 + 0.8 * random());
                 addDab(random() * wide(), random() * tall(), 0.02, 0.8);
             }
             awake = Math.max(0, awake - dt);
-            stepDebt += dt * (healing > 0 ? Math.max(1, pace) : pace) * REACTION.rate;
+            stepDebt += dt * reacting * REACTION.rate;
             healing = Math.max(0, healing - dt);
             const steps = Math.min(MAX_STEPS, Math.floor(stepDebt + 1e-6));
             stepDebt = Math.max(0, Math.min(1, stepDebt - steps));
@@ -161,12 +164,15 @@
         }
 
         function applyUserProperties (properties) {
+            const { pattern_size, growth_pattern } = settings;
             let reset = false;
             core.applyProperties(SCHEMA, settings, properties, name => {
                 if (name === 'initial_seed') reset = true;
                 if (name === 'mouse_mode') { last = null; dabs = []; }
                 if (name === 'power_mode') lifecycle.retimeGate();
             });
+            if (settings.pattern_size !== pattern_size || settings.growth_pattern !== growth_pattern)
+                healing = Math.max(healing, growth());
             if (reset) reseed();
             return { reset };
         }

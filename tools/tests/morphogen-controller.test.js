@@ -89,6 +89,22 @@ test('speed 0 lets the sheet fill, then stands still except to heal what the poi
     assert.deepEqual(healing.at(-1).climate.time, 0);
 });
 
+test('a new pattern or size gets time to grow, even at speed 0', () => {
+    for (const change of [{ growth_pattern: 'spots' }, { pattern_size: 180 }, { pattern_size: 50 }]) {
+        const c = make({ flow_vitality: 0 });
+        run(c, GROW_SECONDS + 1);
+        c.applyUserProperties(wrap(change));
+        const frames = run(c, 200), seconds = GROW_SECONDS * Math.max(1, 100 / (change.pattern_size || 100));
+        assert.ok(Math.abs(stepsOf(frames) - seconds * REACTION.rate) <= 10, `${JSON.stringify(change)}: ${stepsOf(frames)}`);
+        assert.ok(frames.some(frame => frame.dabs.length), 'sprouts can fill what the change left bare');
+        assert.equal(frames.at(-1).steps, 0);
+        c.applyUserProperties(wrap({ color_palette: 'ink', relief: 20 }));
+        assert.equal(stepsOf(run(c, 5)), 0);
+    }
+    const small = make({ flow_vitality: 0, pattern_size: 50 });
+    assert.ok(Math.abs(stepsOf(run(small, 200)) - 2 * GROW_SECONDS * REACTION.rate) <= 10);
+});
+
 test('a chosen pattern holds its climate; the default wanders through all of them', () => {
     for (const name of ['spots', 'maze', 'coral']) {
         const c = make({ growth_pattern: name });

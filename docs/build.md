@@ -159,7 +159,7 @@ Fluid Drift (it has no `?debug=1` and no panel):
 1. Run `python3 -m http.server 8007 --bind 127.0.0.1 -d wallpapers/morphogen` and visit `http://127.0.0.1:8007/`. Resizes, Power Mode, host FPS, pause and simulated context loss behave as in the checks above, with no console errors or external requests. A lost context starts the growth again.
 2. Pass: rings and lines grow from a few dots until they fill the screen in about half a minute, then keep rearranging slowly. Edges are smooth, without square cells, and nothing lines up with the screen edge.
 3. Hover, drag and click: a hover wipes a trail that heals, a drag plants growth, a click clears a round patch that grows back. This also works at `flow_vitality` 0, where the first growth still fills the screen and everything then stands still.
-4. Try each `color_palette` and `growth_pattern`, `relief` 0 and 100, and `pattern_size` 50 and 200. Changing the size keeps the picture, which then settles to the new size.
+4. Try each `color_palette` and `growth_pattern`, `relief` 0 and 100, and `pattern_size` 50 and 200. Changing the size enlarges or shrinks the picture about its middle at once; after shrinking, new growth fills the rim within a minute. A new pattern takes over in about the same time. Both also work at `flow_vitality` 0, after which the picture stands still again.
 
 ### Manual WallpaperMachine check
 

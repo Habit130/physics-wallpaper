@@ -24,8 +24,9 @@ preview is a 1024x576 capture (Balanced, seed `turing`, speed 60, 28 s).
   so neighbouring regions show different textures and never set for good.
 - A new sprout appears every 5 to 13 seconds at the default speed. It hardly
   shows on a full sheet and brings a bare one back to life.
-- At speed 0 the reaction still runs for 40 seconds after a start, until the
-  sheet is full, and for 8 seconds after a touch, until it has healed.
+- At speed 0 the reaction still runs for 40 seconds after a start or a change
+  of pattern or size (longer for sizes below 100), until the sheet is full, and
+  for 8 seconds after a touch, until it has healed.
 
 ## Artistic choices
 
@@ -39,5 +40,6 @@ WebGL 2 with EXT_color_buffer_float is required; the reaction is stored in
 32-bit floats because half floats round slow growth away. The simulated cells
 and pace are the same in every mode. Eco runs at 30 FPS and 1x DPR, Balanced at
 30 FPS and up to 1.5x, rising to 60 after a touch, and High at 60 FPS and up to
-2x. Changing `pattern_size` or the aspect ratio stretches the picture onto the
-new grid, where it settles again.
+2x. Changing `pattern_size` or the aspect ratio copies the picture cell by cell into
+the middle of the new grid, so growth lives on at its new size, and plants new
+dots in the part that was not there before.

@@ -1,4 +1,4 @@
-// Morphogen: the reacting sheet. Two chemicals per cell in one RG half-float
+// Morphogen: the reacting sheet. Two chemicals per cell in one RGBA32F
 // texture pair, stepped with the Gray-Scott equations.
 
 (function (root) {
@@ -12,12 +12,6 @@
     const CELL = `
         #define CELL(x, y) texelFetch(state, clamp(at + ivec2(x, y), ivec2(0), last), 0).xy
         `;
-    // Carries the picture over to a new grid, where it settles to its new size.
-    const CARRY = `
-        uniform sampler2D state;
-        out vec4 result;
-        void main () { result = texture(state, uv); }
-    `;
     const REACT = `
         uniform sampler2D state;
         uniform vec4 rates;      // feed, kill, drift, unused
@@ -55,7 +49,13 @@
             result = vec4(c, 0.0, 1.0);
         }
     `;
+    // A bare sheet with the first dabs. With `keep` the old sheet stays in the
+    // middle, cell by cell: growth keeps its width in cells, so it takes on a new
+    // size at once and spreads over what is new.
     const START = `
+        uniform sampler2D state;
+        uniform vec2 cells;
+        uniform float keep;
         uniform vec2 span;
         uniform vec4 dabs[${SEEDS}];
         out vec4 result;
@@ -66,6 +66,8 @@
                 k = max(k, 1.0 - smoothstep(0.8, 1.2, length(d)));
             }
             result = vec4(mix(vec2(1.0, 0.0), vec2(0.5, 0.35), k), 0.0, 1.0);
+            ivec2 old = textureSize(state, 0), at = ivec2(gl_FragCoord.xy) + (old - ivec2(cells)) / 2;
+            if (keep > 0.5 && at.x >= 0 && at.y >= 0 && at.x < old.x && at.y < old.y) result = texelFetch(state, at, 0);
         }
     `;
 
@@ -81,20 +83,19 @@
     `;
 
     Morphogen.createMedium = function (gpu) {
-        const react = gpu.program(REACT.replace('out vec4', CELL + 'out vec4')), dabber = gpu.program(DAB), starter = gpu.program(START), carrier = gpu.program(CARRY);
+        const react = gpu.program(REACT.replace('out vec4', CELL + 'out vec4')), dabber = gpu.program(DAB), starter = gpu.program(START);
         const shaper = gpu.program(RELIEF.replace('out vec4', CELL + 'out vec4'));
         const { gl } = gpu;
         let state = null, relief = null, span = null;
 
-        function size (aspect, patternSize) {
+        function size (aspect, patternSize, starts) {
             span = [Math.max(1, aspect) + 2 * MARGIN, Math.max(1, 1 / aspect) + 2 * MARGIN];
             const cells = span.map(side => Math.max(16, Math.round(side * REACTION.scale * 100 / patternSize)));
             if (state && state[0].w === cells[0] && state[0].h === cells[1]) return;
             const old = state;
             state = [0, 1].map(() => gpu.target(cells[0], cells[1], gl.RGBA32F, gl.NEAREST));
             if (old) {
-                carrier.use({ state: old[0] });
-                gpu.draw(state[0]);
+                begin(old[0], state[0], 1, starts());
                 [...old, relief].forEach(each => each.dispose());
             }
             relief = gpu.target(cells[0], cells[1], gl.RGBA16F);
@@ -112,10 +113,15 @@
             return { array };
         }
 
-        function start (starts) {
+        function begin (from, to, keep, starts) {
             const array = new Float32Array(4 * SEEDS);
             starts.forEach((s, i) => array.set([s.x * span[0], s.y * span[1], s.radius, 1], 4 * i));
-            pass(starter, { dabs: { array } });
+            starter.use({ state: from, cells: [to.w, to.h], keep, span, dabs: { array } });
+            gpu.draw(to);
+        }
+
+        function start (starts) {
+            begin(state[1], state[0], 0, starts);
         }
 
         function advance (frame) {

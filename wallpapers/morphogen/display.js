@@ -72,7 +72,7 @@
 
         function draw (frame, aspect, starts) {
             const { settings } = frame;
-            medium.size(aspect, settings.pattern_size);
+            medium.size(aspect, settings.pattern_size, starts);
             if (frame.clear) medium.start(starts());
             medium.advance(frame);
             const wanted = settings.relief / 60;
