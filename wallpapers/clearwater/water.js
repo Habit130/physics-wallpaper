@@ -20,15 +20,17 @@
     const STEP = `
         uniform sampler2D state;
         uniform vec2 cell;
-        uniform vec4 step;      // courant^2, 1 - damping dt, dt, unused
+        uniform vec4 step;      // courant^2, 1 - damping dt, smoothing, unused
         uniform vec2 span;      // field size in shorter sides
         out vec4 result;
         void main () {
             vec2 s = texture(state, uv).xy;
-            float ring = texture(state, uv + vec2(cell.x, 0.0)).x + texture(state, uv - vec2(cell.x, 0.0)).x
-                + texture(state, uv + vec2(0.0, cell.y)).x + texture(state, uv - vec2(0.0, cell.y)).x;
-            // Rate is kept per step, so half floats hold both numbers well.
-            float rate = (s.y + step.x * (ring - 4.0 * s.x)) * step.y;
+            vec2 lap = texture(state, uv + vec2(cell.x, 0.0)).xy + texture(state, uv - vec2(cell.x, 0.0)).xy
+                + texture(state, uv + vec2(0.0, cell.y)).xy + texture(state, uv - vec2(0.0, cell.y)).xy - 4.0 * s;
+            // Rate is kept per step, so half floats hold both numbers well. A
+            // little viscosity kills waves of a few cells, which the grid would
+            // carry too slowly and the light would magnify.
+            float rate = (s.y + step.x * lap.x + step.z * lap.y) * step.y;
             vec2 edge = min(uv, 1.0 - uv) * span;
             float calm = smoothstep(0.0, 0.1, min(edge.x, edge.y));
             result = vec4((s.x + rate) * mix(0.96, 0.99985, calm), rate * mix(0.9, 1.0, calm), 0.0, 1.0);
@@ -60,8 +62,11 @@
         out vec4 result;
         void main () {
             vec2 p = uv * span;
-            vec2 ring = vec2(texture(state, uv + vec2(cell.x, 0.0)).x - texture(state, uv - vec2(cell.x, 0.0)).x,
-                texture(state, uv + vec2(0.0, cell.y)).x - texture(state, uv - vec2(0.0, cell.y)).x) * stretch;
+            // Sobel slopes: smoothed across each difference.
+            #define H(i, j) texture(state, uv + cell * vec2(i, j)).x
+            float a = H(-1, -1), b = H(1, -1), c = H(-1, 1), d = H(1, 1);
+            vec2 ring = 0.25 * vec2(b + d - a - c + 2.0 * (H(1, 0) - H(-1, 0)),
+                c + d - a - b + 2.0 * (H(0, 1) - H(0, -1))) * stretch;
             vec4 slope = vec4(ring, ring);
             for (int i = 0; i < ${WAVES}; i++) {
                 vec2 k = waves[i].xy, face = normalize(k) * waves[i].z;
@@ -137,7 +142,7 @@
             }
             const dt = 1 / RIPPLE.hz, courant = RIPPLE.speed * dt * cells[1] / span[1];
             for (let i = 0; i < frame.steps; i++)
-                pass({ step: [courant * courant, 1 - RIPPLE.damping * dt, dt, 0] }, stepper);
+                pass({ step: [courant * courant, 1 - RIPPLE.damping * dt, RIPPLE.smoothing, 0] }, stepper);
 
             const array = new Float32Array(4 * WAVES);
             frame.waves.forEach((w, i) => array.set([w.kx, w.ky, w.slope, w.phase], 4 * i));

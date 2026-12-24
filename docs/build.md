@@ -8,7 +8,7 @@ The product is static web wallpaper packages under `wallpapers/`, one directory 
 
 | Check | Command | Passes when |
 | --- | --- | --- |
-| Package & taxonomy contract | `python3 tools/verify_package.py wallpapers/*/` | Exit 0 and one `OK` line per package (`clearwater`, `event-horizon`, `fluid-baseline`, `fluid-drift`, `fluid-flow`, `fluid-storm`, `fluid-vorticity`, `thunderhead`, including `shared/` sync parity) |
+| Package & taxonomy contract | `python3 tools/verify_package.py wallpapers/*/` | Exit 0 and one `OK` line per package (`clearwater`, `event-horizon`, `fluid-baseline`, `fluid-drift`, `fluid-flow`, `fluid-storm`, `fluid-vorticity`, `morphogen`, `thunderhead`, including `shared/` sync parity) |
 | Shared module sync check | `python3 tools/sync_shared.py --check` | Exit 0 and `shared modules: OK` |
 | Verifier unit tests | `python3 -m unittest discover -s tools/tests -v` | Exit 0 and `OK` |
 | Fluid Flow controller tests | `node --test tools/tests/fluid-flow-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
@@ -17,7 +17,8 @@ The product is static web wallpaper packages under `wallpapers/`, one directory 
 | Fluid Vorticity controller tests | `node --test tools/tests/fluid-vorticity-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
 | Thunderhead controller tests | `node --test tools/tests/thunderhead-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
 | Event Horizon controller tests | `node --test tools/tests/event-horizon-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
-| Clearwater controller tests | `node --test tools/tests/clearwater-controller.test.js` | Exit 0, a non-zero test count and `fail 0` |
+| Clearwater controller tests | `node --test tools/tests/clearwater-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
+| Morphogen controller tests | `node --test tools/tests/morphogen-controller.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
 | Cross-package contract & page shell tests | `node --test tools/tests/wallpaper-contract.test.js` | Exit 0, a non-zero test count and `fail 0` (pending owner glob update in `scripts/smoke.sh`) |
 
 To run the four `smoke.sh` checks in order, stopping at the first failure: `sh scripts/smoke.sh` (exit 0 when all pass).
@@ -153,16 +154,23 @@ Fluid Drift (it has no `?debug=1` and no panel):
 2. Pass: thin bright lines of light drift over the floor and join into a net, without a visible repeat, flicker or square cells. Rings from drops spread, cross and die away, and none bounce off the screen edge.
 3. Move, drag and click: a hover leaves a faint wake, a drag a strong one, a click one ring at the pointer. Try each `pool_floor` and `color_palette`, `water_depth` 10 and 100, and `rainfall` 0 and 100. `flow_vitality` 0 stills the swell and the rain while the pointer still makes ripples.
 
+### Morphogen browser checks
+
+1. Run `python3 -m http.server 8007 --bind 127.0.0.1 -d wallpapers/morphogen` and visit `http://127.0.0.1:8007/`. Resizes, Power Mode, host FPS, pause and simulated context loss behave as in the checks above, with no console errors or external requests. A lost context starts the growth again.
+2. Pass: rings and lines grow from a few dots until they fill the screen in about half a minute, then keep rearranging slowly. Edges are smooth, without square cells, and nothing lines up with the screen edge.
+3. Hover, drag and click: a hover wipes a trail that heals, a drag plants growth, a click clears a round patch that grows back. This also works at `flow_vitality` 0, where the first growth still fills the screen and everything then stands still.
+4. Try each `color_palette` and `growth_pattern`, `relief` 0 and 100, and `pattern_size` 50 and 200. Changing the size enlarges or shrinks the picture about its middle at once; after shrinking, new growth fills the rim within a minute. A new pattern takes over in about the same time. Both, and a window of another shape, also work at `flow_vitality` 0, after which the picture stands still again.
+
 ### Manual WallpaperMachine check
 
-1. In WallpaperMachine choose `+ Import` (`+ 导入`) and pick one package directory, `wallpapers/fluid-baseline`, `wallpapers/fluid-flow`, `wallpapers/fluid-storm`, `wallpapers/fluid-vorticity`, `wallpapers/fluid-drift`, `wallpapers/thunderhead`, `wallpapers/event-horizon` or `wallpapers/clearwater`; repeat for the others. Do not use Linked Folders: on WallpaperMachine 1.18.2, linking the parent `wallpapers` directory reported 0 wallpapers, and linking one package directory imported its files one by one instead of the wallpaper (ticket #5).
+1. In WallpaperMachine choose `+ Import` (`+ 导入`) and pick one package directory, `wallpapers/fluid-baseline`, `wallpapers/fluid-flow`, `wallpapers/fluid-storm`, `wallpapers/fluid-vorticity`, `wallpapers/fluid-drift`, `wallpapers/thunderhead`, `wallpapers/event-horizon`, `wallpapers/clearwater` or `wallpapers/morphogen`; repeat for the others. Do not use Linked Folders: on WallpaperMachine 1.18.2, linking the parent `wallpapers` directory reported 0 wallpapers, and linking one package directory imported its files one by one instead of the wallpaper (ticket #5).
 2. Pass: each package appears in the library with its title and preview image; applied, it fills every display on Retina without black screen, clipping, stretching or white borders; it matches the browser look; the pointer stirs the fluid on the desktop.
 3. With the page inspectable, its console shows no errors, in particular no `file://` texture security error for `LDR_LLL1_0.png`.
-4. Every product package. Pass: with the app in Simplified Chinese the panel shows the headings 画面, 动态 and 互动与性能, each folding on a click, no `ui_pw_` token and no English label; with the app in English the same rows read in English. Every panel opens with 配色 and ends with 鼠标互动, 画质与功耗, 画面种子. Hints sit on their own small line under a slider or the seed field, and no menu option is cut off. Hidden controls: 闪电频率 in Fluid Storm while 颜料来源 is 自动滴落, and 轮换间隔 in Fluid Flow and Fluid Drift while 流动方式 is not 自动轮换. Settings saved before the relabelling keep their values, since keys and option values did not change.
+4. Every product package. Pass: with the app in Simplified Chinese the panel shows the headings 画面, 动态 and 互动与性能, each folding on a click, no `ui_pw_` token and no English label; with the app in English the same rows read in English. Every panel opens with 配色 and ends with 鼠标互动, 画质与功耗, 画面种子. Hints sit on their own small line under a slider or the seed field, and no menu option is cut off. Hidden controls: 闪电频率 in Fluid Storm while 颜料来源 is 自动滴落, 轮换间隔 in Fluid Flow and Fluid Drift while 流动方式 is not 自动轮换, and 雨势 in Clearwater while 速度 is 0. Settings saved before the relabelling keep their values, since keys and option values did not change.
 5. Settings behaviour. Changing 画面种子 restarts the scene, and the same text replays the same start. 流动方式 also restarts Fluid Flow and 颜料来源 also restarts Fluid Storm; every other control applies in place without a clear. 画质与功耗 switches smoothly between its three options with no console errors, and host pause/resume is clean. Previously cached `visual_mode` payloads and retired `flow_pattern` values (`blank-start`, `turbulence`, `lightning`) are ignored in Fluid Flow.
 6. Fluid Flow, Fluid Storm and Fluid Drift. 仅鼠标 stops automatic drops in Fluid Flow while the flow keeps driving pointer paint; with 鼠标互动 off it stays dark. In Fluid Storm, 闪电频率 changes only the automatic strike cadence and 速度 only the flow; check all three 颜料来源 options, desktop primary presses (stationary clicks included), Retina line width and flash comfort on M5. In Fluid Drift, each 鼠标互动 option allows only its own strokes (移动与拖动 stirs gently on a move and harder on a drag, 仅拖动 only on a drag, 关闭 never), 画质与功耗 keeps the composition with no banding or grid artifacts, 流动方式 crossfades, 速度 0 stops the currents while the pointer still stirs, and over several minutes untouched the two colours stay distinct at roughly 40% to 65% coverage with no fade to black, no grey or lilac wash and no colour lost.
 7. Fluid Vorticity only. Check all twelve controls, including contour and color bar switches. Repeat the browser observations on the desktop and verify that changing power modes keeps the flow visible. This package uses no dithering texture.
-8. Thunderhead, Event Horizon and Clearwater. Check all seven, eight and eight controls. Only 画面种子 restarts the scene. Desktop primary presses should call lightning, drop gas or make a ring.
+8. Thunderhead, Event Horizon, Clearwater and Morphogen. Check all seven, eight, eight and eight controls. Only 画面种子 restarts the scene. Desktop primary presses should call lightning, drop gas, make a ring or clear a patch that grows back.
 
 ## CI
 

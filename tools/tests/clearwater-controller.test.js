@@ -34,6 +34,16 @@ test('the manifest declares the eight Clearwater controls in taxonomy order', ()
 test('ripples stay under the stability limit of the 2D wave equation on every grid', () => {
     for (const [mode, { grid }] of Object.entries(POWER_PROFILES))
         assert.ok(RIPPLE.speed / RIPPLE.hz * grid < Math.SQRT1_2, mode);
+    // The shortest wave the grid holds (lap = -8 h) decays with smoothing on.
+    for (const { grid } of Object.values(POWER_PROFILES)) {
+        const courant = (RIPPLE.speed / RIPPLE.hz * grid) ** 2;
+        let h = 1, rate = 0;
+        for (let i = 0; i < 60; i++) {
+            rate = rate - 8 * courant * h - 8 * RIPPLE.smoothing * rate;
+            h += rate;
+        }
+        assert.ok(Math.abs(h) < 1e-3, `${grid}: ${h}`);
+    }
 });
 
 test('ripples advance at one fixed rate, whatever the frame rate', () => {

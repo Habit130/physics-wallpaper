@@ -47,7 +47,7 @@
 
     // Ripples: h_tt = c^2 lap h - damping h_t, stepped at a fixed rate so that
     // c dt / dx stays under the 2D limit of 1/sqrt(2) on the finest grid.
-    const RIPPLE = { speed: 0.26, damping: 0.55, hz: 180 };
+    const RIPPLE = { speed: 0.26, damping: 0.55, hz: 180, smoothing: 0.04 };
     const WAVES = 18;
     const GRAVITY = 0.42;      // sets the pace of the swell
     const MAX_DT = 1 / 20;
@@ -128,7 +128,7 @@
             // `untilDrop` counts expected drops, so a new rate takes hold at once.
             untilDrop -= dt * pace * rainRate(settings.rainfall) * wide() * tall();
             while (untilDrop <= 0) {
-                addDrop(random() * wide(), random() * tall(), 0.009 + 0.006 * random(), -0.5 - 0.5 * random());
+                addDrop(random() * wide(), random() * tall(), 0.012 + 0.007 * random(), -0.5 - 0.5 * random());
                 untilDrop -= Math.log(1 - random());
             }
             awake = Math.max(0, awake - dt);

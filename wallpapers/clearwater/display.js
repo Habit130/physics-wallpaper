@@ -89,7 +89,7 @@
             const wanted = settings.water_depth / 100;
             depth = depth === null ? wanted : depth + (wanted - depth) * (1 - Math.exp(-frame.dt / 0.5));
             // Rays bend by (1 - 1/1.33) of the slope over the depth.
-            const bend = 0.25 * (0.24 + 0.93 * depth);
+            const bend = 0.25 * (0.28 + 0.72 * depth);
             // The sun stands about 40 degrees off vertical, 29 under water.
             const reach = 0.55 * (0.3 + 0.7 * depth);
             water.advance(frame, bend, [-0.5 * reach, 0.55 * reach]);
