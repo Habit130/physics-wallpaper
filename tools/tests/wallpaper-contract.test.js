@@ -85,6 +85,7 @@ function createStubWebGL2 ({ failContext = false, failCompile = false } = {}) {
             POINTS: 0x0000,
             BLEND: 0x0be2,
             ONE: 1,
+            TRIANGLE_STRIP: 0x0005,
             SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
             SYNC_STATUS: 0x9114,
             SIGNALED: 0x9119,
@@ -154,6 +155,7 @@ function createStubWebGL2 ({ failContext = false, failCompile = false } = {}) {
             disableVertexAttribArray: noop,
             drawElements: noop,
             drawArrays: noop,
+            drawArraysInstanced: noop,
             readPixels: noop,
             fenceSync: () => ({}),
             getSyncParameter: () => 0x9119,
@@ -280,7 +282,7 @@ const PACKAGES = discoverProductPackages();
 
 test('discovers every product wallpaper under wallpapers/', () => {
     assert.deepEqual(PACKAGES.map(p => p.name), [
-        'event-horizon', 'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity', 'thunderhead',
+        'clearwater', 'event-horizon', 'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity', 'thunderhead',
     ]);
 });
 

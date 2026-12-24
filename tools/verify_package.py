@@ -34,15 +34,34 @@ PROPERTY_TYPES = ("combo", "slider", "bool", "textinput", "color", "group")
 CONDITION_REF = re.compile(r"\b([A-Za-z_]\w*)\.value\b")
 CONDITION_CMP = re.compile(r"""\b([A-Za-z_]\w*)\.value\s*(?:==|!=)\s*(['"])([^'"]*)\2""")
 
-# Canonical cross-cutting control order and options from docs/taxonomy.md.
+# Every settings key in panel order, headings included (docs/taxonomy.md, section 5).
+# A new key is added here once, which fixes its section and its place in every panel.
 TAXONOMY_SEQUENCE = (
     "section_look",
     "color_palette",
+    "time_of_day",
+    "field",
+    "pool_floor",
+    "water_depth",
+    "view_tilt",
+    "size",
+    "placement",
+    "coverage_density",
+    "pigment_mix",
+    "viscosity_contrast",
+    "color_range",
+    "contours",
+    "color_bar",
     "section_motion",
     "flow_vitality",
+    "rainfall",
     "dye_source",
+    "lightning_frequency",
     "flow_pattern",
     "auto_rotate",
+    "forcing_scale",
+    "viscosity",
+    "drag",
     "section_general",
     "mouse_mode",
     "power_mode",
@@ -323,12 +342,14 @@ def check_taxonomy_properties(manifest, problems):
     if groups != TAXONOMY_SECTIONS:
         problems.append(f'{MANIFEST}: taxonomy requires exactly the headings {", ".join(TAXONOMY_SECTIONS)}')
 
-    present = [key for key in TAXONOMY_SEQUENCE if key in properties]
-    indices = [keys.index(key) for key in present]
-    if indices != sorted(indices):
+    for key in keys:
+        if key not in TAXONOMY_SEQUENCE:
+            problems.append(f'{MANIFEST}: property "{key}" has no place in TAXONOMY_SEQUENCE yet')
+    known = [key for key in keys if key in TAXONOMY_SEQUENCE]
+    if known != sorted(known, key=TAXONOMY_SEQUENCE.index):
         problems.append(
-            f"{MANIFEST}: cross-cutting controls must follow docs/taxonomy.md order "
-            f"({', '.join(TAXONOMY_SEQUENCE)})"
+            f"{MANIFEST}: controls must follow docs/taxonomy.md order "
+            f"({', '.join(sorted(known, key=TAXONOMY_SEQUENCE.index))})"
         )
 
     for name, prop in properties.items():

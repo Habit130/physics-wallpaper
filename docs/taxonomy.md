@@ -16,7 +16,7 @@
 
 > **关键区分**：扰动“形状”是否随机（第 3 层）与流体是否高速强撕扯（第 4 层）是两个独立维度；闪电（第 2 层 + 第 3 层局部脉冲）本质上是事件型注入源，而非流场预设。
 
-**非流体壁纸**（目前为 `Thunderhead` 与 `Event Horizon`）不求解流体方程，第 2–4 层不适用，只按第 1 层“介质”（体积云、弯曲时空中的光）与第 5 层归类，每种介质各自成包。它们沿用全部横切控件的键名与语义，其中 `flow_vitality` 控制场景自身的时间流速（0 为静止）；`time_of_day`、`lightning_frequency`、`view_tilt`、`size`、`placement` 属于专属参数，按第 5 节归入所属分组。
+**非流体壁纸**（目前为 `Clearwater`、`Thunderhead` 与 `Event Horizon`）不求解流体方程，第 2–4 层不适用，只按第 1 层“介质”（水面波与折射光、体积云、弯曲时空中的光）与第 5 层归类，每种介质各自成包。它们沿用全部横切控件的键名与语义，其中 `flow_vitality` 控制场景自身的时间流速（0 为静止）；`time_of_day`、`lightning_frequency`、`view_tilt`、`size`、`placement`、`pool_floor`、`water_depth`、`rainfall` 属于专属参数，按第 5 节归入所属分组。
 
 ## 2. 三条分类规则
 
@@ -45,6 +45,7 @@
 | `wallpapers/fluid-storm` | Fluid Storm | 开放耗散染料（Silk Dye） | 强迫耗散湍流态 | `soft-drops` / `drops-lightning`（默认）/ `lightning-only`，另设 `lightning_frequency` 独立调节自动闪电频率 | 固定为高速随机湍流（暂不设单选项控件） | 7 |
 | `wallpapers/fluid-drift` | Fluid Drift | 守恒双色相分离（Marbling） | 平静阻尼态 | 无（守恒介质） | `random-cycle`（默认）+ 4 个平静解析流场 | 10 |
 | `wallpapers/fluid-vorticity` | Fluid Vorticity | 无染料，显示涡量、速率或局部涡量平方的一半 | 周期受迫湍流 | 无 | 固定为频带随机外力，可调尺度与强度 | 12 |
+| `wallpapers/clearwater` | Clearwater | 水面波与折射光（波动方程高度场） | 不适用 | 无（`rainfall` 调节雨滴频率） | 无，固定涌浪叠加雨滴与鼠标涟漪 | 8 |
 | `wallpapers/thunderhead` | Thunderhead | 体积云（非流体，光线步进） | 不适用 | 无（`lightning_frequency` 独立调节自动闪电频率） | 无，由种子决定云胞生命周期 | 7 |
 | `wallpapers/event-horizon` | Event Horizon | 弯曲时空中的光（非流体，测地线查表） | 不适用 | 无 | 无，盘面按轨道速度剪切 | 8 |
 | `wallpapers/fluid-baseline` | Fluid Baseline | 冻结的 Stage 1 上游基线 | 上游默认 | 不参与分类扩展 | 不参与分类扩展 | 0 |
@@ -65,8 +66,8 @@
 
 | 分组（`type: group`） | 放什么 | 固定位置 |
 | --- | --- | --- |
-| `section_look` 画面 | 不改变运动、只改变样子的设置：配色、时段、视角、大小、位置、覆盖、显示内容 | `color_palette` 固定第一 |
-| `section_motion` 动态 | 决定怎么动的设置：速度、来源、频率、流动方式、物理参数 | `flow_vitality` 固定第一，其后依次为 `dye_source`、`flow_pattern`、`auto_rotate` |
+| `section_look` 画面 | 不改变运动、只改变样子的设置：配色、时段、水底、水深、视角、大小、位置、覆盖、显示内容 | `color_palette` 固定第一 |
+| `section_motion` 动态 | 决定怎么动的设置：速度、雨势、来源、频率、流动方式、物理参数 | `flow_vitality` 固定第一，其后依次为 `dye_source`、`flow_pattern`、`auto_rotate` |
 | `section_general` 互动与性能 | 所有壁纸完全相同 | 固定为 `mouse_mode`、`power_mode`、`initial_seed` |
 
 依附于另一设置的控件紧跟其后（如 `lightning_frequency` 跟在 `dye_source` 后），不起作用时用 `condition` 隐藏，不留调了没反应的控件。
@@ -90,4 +91,5 @@
 
 1. 在 `project.json` 对应分组内加入键、类型、默认值与选项值，在 `controller.js` 声明同样的默认值与范围。
 2. 在 `shared/settings-text.json` 补齐中英文文案，已有的词直接复用。
-3. 运行 `python3 tools/sync_shared.py`，再运行 `sh scripts/smoke.sh`。缺少翻译、超长、未使用、手工改动或顺序不符都会报错。
+3. 在 `tools/verify_package.py` 的 `TAXONOMY_SEQUENCE` 中为新键排定位置，它同时决定所属分组和在所有壁纸中的顺序。
+4. 运行 `python3 tools/sync_shared.py`，再运行 `sh scripts/smoke.sh`。缺少翻译、超长、未使用、手工改动、未排位的键或顺序不符都会报错。
