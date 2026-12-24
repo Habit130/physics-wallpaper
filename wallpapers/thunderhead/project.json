@@ -2,32 +2,79 @@
   "title": "Thunderhead",
   "type": "web",
   "file": "index.html",
-  "description": "A thunderstorm over a dark sea, ray-marched as a real volume of cloud. Towers grow, spread anvils, rain and dissolve; lightning lights them from within. The sky follows the local clock from dawn to moonlight, with the real phase of the Moon. Click to call down a strike. Runs fully offline.",
+  "description": "暗色海面上的一场雷暴。云塔生长、展开、降雨、消散，闪电从云内部把它照亮。天色跟随时钟，夜里是真实月相。点击可召来闪电。完全离线运行。",
   "preview": "preview.jpg",
   "general": {
     "properties": {
-      "color_palette": {
+      "section_look": {
         "order": 0,
-        "text": "Color Palette",
+        "text": "ui_pw_section_look",
+        "type": "group"
+      },
+      "color_palette": {
+        "order": 1,
+        "text": "ui_pw_color_palette",
         "type": "combo",
         "value": "natural",
         "options": [
-          { "label": "Natural", "value": "natural" },
-          { "label": "Aurora Cyan-Violet", "value": "aurora" },
-          { "label": "Rose Dusk Pink", "value": "rose-dusk" },
-          { "label": "Amber Ember", "value": "amber-ember" },
-          { "label": "Moonlit Silver", "value": "moonlit-silver" }
+          {
+            "label": "ui_pw_color_palette_natural",
+            "value": "natural"
+          },
+          {
+            "label": "ui_pw_color_palette_aurora",
+            "value": "aurora"
+          },
+          {
+            "label": "ui_pw_color_palette_rose_dusk",
+            "value": "rose-dusk"
+          },
+          {
+            "label": "ui_pw_color_palette_amber_ember",
+            "value": "amber-ember"
+          },
+          {
+            "label": "ui_pw_color_palette_moonlit_silver",
+            "value": "moonlit-silver"
+          }
         ]
       },
-      "initial_seed": {
-        "order": 1,
-        "text": "Initial Seed",
-        "type": "textinput",
-        "value": ""
+      "time_of_day": {
+        "order": 2,
+        "text": "ui_pw_time_of_day",
+        "type": "combo",
+        "value": "follow-clock",
+        "options": [
+          {
+            "label": "ui_pw_time_of_day_follow_clock",
+            "value": "follow-clock"
+          },
+          {
+            "label": "ui_pw_time_of_day_night",
+            "value": "night"
+          },
+          {
+            "label": "ui_pw_time_of_day_dawn",
+            "value": "dawn"
+          },
+          {
+            "label": "ui_pw_time_of_day_day",
+            "value": "day"
+          },
+          {
+            "label": "ui_pw_time_of_day_dusk",
+            "value": "dusk"
+          }
+        ]
+      },
+      "section_motion": {
+        "order": 3,
+        "text": "ui_pw_section_motion",
+        "type": "group"
       },
       "flow_vitality": {
-        "order": 2,
-        "text": "Flow Vitality",
+        "order": 4,
+        "text": "ui_pw_flow_vitality",
         "type": "slider",
         "min": 0,
         "max": 100,
@@ -35,33 +82,9 @@
         "fraction": false,
         "value": 40
       },
-      "mouse_mode": {
-        "order": 3,
-        "text": "Mouse Interaction",
-        "type": "combo",
-        "value": "hover-drag",
-        "options": [
-          { "label": "Hover + Drag", "value": "hover-drag" },
-          { "label": "Drag Only", "value": "drag-only" },
-          { "label": "Off", "value": "off" }
-        ]
-      },
-      "time_of_day": {
-        "order": 4,
-        "text": "Time of Day",
-        "type": "combo",
-        "value": "follow-clock",
-        "options": [
-          { "label": "Follow Clock", "value": "follow-clock" },
-          { "label": "Night", "value": "night" },
-          { "label": "Dawn", "value": "dawn" },
-          { "label": "Day", "value": "day" },
-          { "label": "Dusk", "value": "dusk" }
-        ]
-      },
       "lightning_frequency": {
         "order": 5,
-        "text": "Lightning Frequency",
+        "text": "ui_pw_lightning_frequency",
         "type": "slider",
         "min": 0,
         "max": 100,
@@ -69,16 +92,114 @@
         "fraction": false,
         "value": 50
       },
-      "power_mode": {
+      "section_general": {
         "order": 6,
-        "text": "Power Mode",
+        "text": "ui_pw_section_general",
+        "type": "group"
+      },
+      "mouse_mode": {
+        "order": 7,
+        "text": "ui_pw_mouse_mode",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          {
+            "label": "ui_pw_mouse_mode_hover_drag",
+            "value": "hover-drag"
+          },
+          {
+            "label": "ui_pw_mouse_mode_drag_only",
+            "value": "drag-only"
+          },
+          {
+            "label": "ui_pw_mouse_mode_off",
+            "value": "off"
+          }
+        ]
+      },
+      "power_mode": {
+        "order": 8,
+        "text": "ui_pw_power_mode",
         "type": "combo",
         "value": "balanced",
         "options": [
-          { "label": "Eco", "value": "eco" },
-          { "label": "Balanced", "value": "balanced" },
-          { "label": "High", "value": "high" }
+          {
+            "label": "ui_pw_power_mode_eco",
+            "value": "eco"
+          },
+          {
+            "label": "ui_pw_power_mode_balanced",
+            "value": "balanced"
+          },
+          {
+            "label": "ui_pw_power_mode_high",
+            "value": "high"
+          }
         ]
+      },
+      "initial_seed": {
+        "order": 9,
+        "text": "ui_pw_initial_seed",
+        "type": "textinput",
+        "value": ""
+      }
+    },
+    "localization": {
+      "zh-chs": {
+        "ui_pw_section_look": "画面",
+        "ui_pw_color_palette": "配色",
+        "ui_pw_color_palette_natural": "自然",
+        "ui_pw_color_palette_aurora": "极光",
+        "ui_pw_color_palette_rose_dusk": "暮色玫瑰",
+        "ui_pw_color_palette_amber_ember": "琥珀余烬",
+        "ui_pw_color_palette_moonlit_silver": "月光银",
+        "ui_pw_time_of_day": "时段",
+        "ui_pw_time_of_day_follow_clock": "跟随时钟",
+        "ui_pw_time_of_day_night": "夜晚",
+        "ui_pw_time_of_day_dawn": "清晨",
+        "ui_pw_time_of_day_day": "白天",
+        "ui_pw_time_of_day_dusk": "黄昏",
+        "ui_pw_section_motion": "动态",
+        "ui_pw_flow_vitality": "速度<br><small>0 为静止</small>",
+        "ui_pw_lightning_frequency": "闪电频率<br><small>0 为仅点击时触发</small>",
+        "ui_pw_section_general": "互动与性能",
+        "ui_pw_mouse_mode": "鼠标互动",
+        "ui_pw_mouse_mode_hover_drag": "移动与拖动",
+        "ui_pw_mouse_mode_drag_only": "仅拖动",
+        "ui_pw_mouse_mode_off": "关闭",
+        "ui_pw_power_mode": "画质与功耗",
+        "ui_pw_power_mode_eco": "省电",
+        "ui_pw_power_mode_balanced": "均衡",
+        "ui_pw_power_mode_high": "高画质",
+        "ui_pw_initial_seed": "画面种子<br><small>同一文字重现同一画面，留空则每次随机</small>"
+      },
+      "en-us": {
+        "ui_pw_section_look": "Look",
+        "ui_pw_color_palette": "Colors",
+        "ui_pw_color_palette_natural": "Natural",
+        "ui_pw_color_palette_aurora": "Aurora",
+        "ui_pw_color_palette_rose_dusk": "Rose Dusk",
+        "ui_pw_color_palette_amber_ember": "Amber Ember",
+        "ui_pw_color_palette_moonlit_silver": "Moonlit Silver",
+        "ui_pw_time_of_day": "Time of Day",
+        "ui_pw_time_of_day_follow_clock": "Follow Clock",
+        "ui_pw_time_of_day_night": "Night",
+        "ui_pw_time_of_day_dawn": "Dawn",
+        "ui_pw_time_of_day_day": "Day",
+        "ui_pw_time_of_day_dusk": "Dusk",
+        "ui_pw_section_motion": "Motion",
+        "ui_pw_flow_vitality": "Speed<br><small>0 is still</small>",
+        "ui_pw_lightning_frequency": "Lightning<br><small>0 strikes only on a click</small>",
+        "ui_pw_section_general": "Interaction & Power",
+        "ui_pw_mouse_mode": "Mouse",
+        "ui_pw_mouse_mode_hover_drag": "Move & Drag",
+        "ui_pw_mouse_mode_drag_only": "Drag Only",
+        "ui_pw_mouse_mode_off": "Off",
+        "ui_pw_power_mode": "Quality",
+        "ui_pw_power_mode_eco": "Low Power",
+        "ui_pw_power_mode_balanced": "Balanced",
+        "ui_pw_power_mode_high": "High Quality",
+        "ui_pw_initial_seed": "Seed<br><small>The same text replays the same scene; empty is random</small>"
       }
     }
   }

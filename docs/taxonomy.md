@@ -12,11 +12,11 @@
 | **2. 染料注入（Dye Source）**<br>原生动力 A | 物质以何种节奏与形状进入？ | • **柔和随机滴墨**（`soft-drops`）：稀疏、宽而柔、渐入，**不带动量**<br>• **闪电事件注入**（`lightning`）：间歇/点击触发，沿分支路径**耦合染料、动量冲击与瞬时闪光**；自动触发频率由 `lightning_frequency` 独立控制，不随 `flow_vitality` 变化<br>• **仅鼠标注入**（`pointer-only`）：无自动注入，仅响应指针<br>• **无常规注入**：守恒介质（如 `Fluid Drift`） | 边缘渗入、雨滴涟漪、周期性圆环、中心涌泉 |
 | **3. 速度扰动（Forcing）**<br>原生动力 B | 流体整体如何被推动？ | • **结构化解析流场**：涡旋、剪切、环流、双环流、多节点模态等，宏观结构清晰，支持定时轮换与交叉淡入<br>• **随机傅里叶强迫**：多模态 + OU 随机过程，无固定宏观图案，各向同性撕扯<br>• **事件脉冲扰动**：由闪电等瞬间事件带入的局部速度冲击 | 慢速随机漫游、热对流浮力、阵风/潮汐脉冲、无背景扰动 |
 | **4. 动力学体制（Regime）** | 流体本身有多“稠”、多“急”？ | • **平静阻尼态**：强线性阻尼（`VELOCITY_DISSIPATION: 0.5`）、强迫 `30`、`CURL: 8`<br>• **周期受迫湍流**：频域投影、黏性扩散与线性阻尼，直接显示场量<br>• **强迫耗散湍流态**：低线性阻尼（`0.12`）、强迫 `900`、显式粘性 `1.5`、MacCormack 平流、1.5× 压力迭代 | 粘稠油墨态、超低阻尼惯性态 |
-| **5. 表现与运行（横切层）** | 如何着色、交互与控制能效？ | `Color Palette`、渲染器（`Silk Dye` / `Marbling Display`）、`Initial Seed`、`Flow Vitality`、`Mouse Interaction`、`Power Mode` | 新着色器、新调色板（不作为分类依据） |
+| **5. 表现与运行（横切层）** | 如何着色、交互与控制能效？ | `color_palette`、渲染器（`Silk Dye` / `Marbling Display`）、`initial_seed`、`flow_vitality`、`mouse_mode`、`power_mode` | 新着色器、新调色板（不作为分类依据） |
 
 > **关键区分**：扰动“形状”是否随机（第 3 层）与流体是否高速强撕扯（第 4 层）是两个独立维度；闪电（第 2 层 + 第 3 层局部脉冲）本质上是事件型注入源，而非流场预设。
 
-**非流体壁纸**（目前为 `Thunderhead` 与 `Event Horizon`）不求解流体方程，第 2–4 层不适用，只按第 1 层“介质”（体积云、弯曲时空中的光）与第 5 层归类，每种介质各自成包。它们沿用全部横切控件的键名与语义，其中 `flow_vitality` 控制场景自身的时间流速（0 为静止）；`time_of_day`、`lightning_frequency`、`view_tilt`、`size`、`placement` 属于专属参数，排在 `mouse_mode` 之后、`power_mode` 之前。
+**非流体壁纸**（目前为 `Clearwater`、`Morphogen`、`Murmuration`、`Thunderhead` 与 `Event Horizon`）不求解流体方程，第 2–4 层不适用，只按第 1 层“介质”（水面波与折射光、反应扩散、鸟群、体积云、弯曲时空中的光）与第 5 层归类，每种介质各自成包。它们沿用全部横切控件的键名与语义，其中 `flow_vitality` 控制场景自身的时间流速（0 为静止）；`time_of_day`、`lightning_frequency`、`view_tilt`、`size`、`placement`、`pool_floor`、`water_depth`、`rainfall`、`pattern_size`、`relief`、`growth_pattern`、`landscape`、`flock_size`、`cohesion` 属于专属参数，按第 5 节归入所属分组。
 
 ## 2. 三条分类规则
 
@@ -35,17 +35,7 @@
 3. **第三刀：准入与横切一致性**
    - 任何新注入或新扰动加入既有壁纸前，必须在该壁纸的**同一动力学体制**下完成亮度与速度调平，避免切换后出现速度突变或静默无效项。
    - 横切底座（`color_palette`、`initial_seed`、`flow_vitality`、`mouse_mode`、`power_mode`）保持统一键名与语义。
-   - 所有正式壁纸的 `project.json` 控件按以下标准顺序排列（不适用的项直接省略）：
-     1. `color_palette`（Color Palette）
-     2. `dye_source`（Dye Source，仅开放介质）
-        - 注入专属参数紧随 `dye_source`（如 `Fluid Storm` 的 `lightning_frequency`，Lightning Frequency），仅在相关注入选项下生效，并用 `condition` 在其他选项下隐藏
-     3. `flow_pattern`（Flow Pattern，仅存在多种扰动时）
-     4. `initial_seed`（Initial Seed）
-     5. `flow_vitality`（Flow Vitality）
-     6. `auto_rotate`（Auto-Rotate Interval，仅支持轮换时）
-     7. `mouse_mode`（Mouse Interaction）
-     8. 专属材质参数（如 `Fluid Drift` 的覆盖率、配比、粘度对比）
-     9. `power_mode`（Power Mode）
+   - 控件的分组、顺序与文案统一遵循第 5 节，由 `tools/verify_package.py` 强制校验。
 
 ## 3. 当前壁纸矩阵
 
@@ -55,6 +45,9 @@
 | `wallpapers/fluid-storm` | Fluid Storm | 开放耗散染料（Silk Dye） | 强迫耗散湍流态 | `soft-drops` / `drops-lightning`（默认）/ `lightning-only`，另设 `lightning_frequency` 独立调节自动闪电频率 | 固定为高速随机湍流（暂不设单选项控件） | 7 |
 | `wallpapers/fluid-drift` | Fluid Drift | 守恒双色相分离（Marbling） | 平静阻尼态 | 无（守恒介质） | `random-cycle`（默认）+ 4 个平静解析流场 | 10 |
 | `wallpapers/fluid-vorticity` | Fluid Vorticity | 无染料，显示涡量、速率或局部涡量平方的一半 | 周期受迫湍流 | 无 | 固定为频带随机外力，可调尺度与强度 | 12 |
+| `wallpapers/clearwater` | Clearwater | 水面波与折射光（波动方程高度场） | 不适用 | 无（`rainfall` 调节雨滴频率） | 无，固定涌浪叠加雨滴与鼠标涟漪 | 8 |
+| `wallpapers/morphogen` | Morphogen | 反应扩散（Gray–Scott 双组分） | 不适用 | 无，自动萌发新的生长点 | 无（`growth_pattern` 选择纹样类型） | 8 |
+| `wallpapers/murmuration` | Murmuration | 鸟群（七邻居集群模型） | 不适用 | 无，猎鹰定时闯入 | 无（`cohesion` 控制聚散） | 8 |
 | `wallpapers/thunderhead` | Thunderhead | 体积云（非流体，光线步进） | 不适用 | 无（`lightning_frequency` 独立调节自动闪电频率） | 无，由种子决定云胞生命周期 | 7 |
 | `wallpapers/event-horizon` | Event Horizon | 弯曲时空中的光（非流体，测地线查表） | 不适用 | 无 | 无，盘面按轨道速度剪切 | 8 |
 | `wallpapers/fluid-baseline` | Fluid Baseline | 冻结的 Stage 1 上游基线 | 上游默认 | 不参与分类扩展 | 不参与分类扩展 | 0 |
@@ -64,3 +57,41 @@
 - **慢速随机漫游**：将“随机傅里叶强迫”从“高速湍流体制”解耦并在平静阻尼态下调平后，可作为新扰动选项加入 `Fluid Flow`。
 - **闪电与扰动进一步解耦**：后续可在单独任务中评估将闪电（及“是否附带动量推力”开关）解耦至平静流场或无背景扰动。
 - **共享源码与零打包同步校验（已落地）**：仓库保持零外部构建器/零 npm 依赖及单包静态自包含特性；跨壁纸共享底座收拢于 `shared/`（`host-bridge.js`、`controller-core.js`、`page-shell.js`、`gl.js`、WebGL 2 的 `gl2.js`、Silk 渲染层与按需插拔的 `lightning.js`），通过 `python3 tools/sync_shared.py` 分发至各包，并由 `tools/verify_package.py` 与 `tools/tests/wallpaper-contract.test.js` 自动强制校验字节同步与面板分类契约。
+
+## 5. 设置面板规范
+
+面板给看壁纸的人用，不给写代码的人用。每个设置只回答一个问题：**调它，画面会怎么变？** 说不清就不要加。
+
+### 5.1 固定三段
+
+每款壁纸都按同样的三段排列，段标题在 WallpaperMachine 中可折叠。不适用的控件直接省略，三个段标题都保留。
+
+| 分组（`type: group`） | 放什么 | 固定位置 |
+| --- | --- | --- |
+| `section_look` 画面 | 不改变运动、只改变样子的设置：配色、时段、水底、水深、视角、大小、位置、覆盖、显示内容 | `color_palette` 固定第一 |
+| `section_motion` 动态 | 决定怎么动的设置：速度、雨势、来源、频率、流动方式、物理参数 | `flow_vitality` 固定第一，其后依次为 `dye_source`、`flow_pattern`、`auto_rotate` |
+| `section_general` 互动与性能 | 所有壁纸完全相同 | 固定为 `mouse_mode`、`power_mode`、`initial_seed` |
+
+依附于另一设置的控件紧跟其后（如 `lightning_frequency` 跟在 `dye_source` 后），不起作用时用 `condition` 隐藏，不留调了没反应的控件。
+
+### 5.2 文案只有一份
+
+- 全部文案在 `shared/settings-text.json`，中文（`zh-chs`）与英文（`en-us`）各一份，WallpaperMachine 按应用语言选用，其他语言显示英文。
+- 文案由键名和选项值唯一决定：`power_mode` 的 `eco` 选项永远是 `ui_pw_power_mode_eco`。同一个键在任何壁纸里都是同一个词，不能单独改写。含义不同就换一个键。
+- `project.json` 只写键、类型、取值和条件。运行 `python3 tools/sync_shared.py`，自动填入 `order`、`text`、`label` 与 `general.localization`。
+- 键名与选项值是已保存设置的标识，发布后不改名。改说法只改文案表。
+
+### 5.3 用词
+
+- **说效果，不说原理**：写“轮换间隔”，不写 Auto-Rotate Interval；写“旋转强度”，不写拟能密度。公式、单位与物理含义写在各包的 `UPSTREAM.md`。
+- **短**：中文名称和选项不超过 8 个字，英文不超过 20 个字符。不带括号、单位和标点。
+- **选项之间要能区分**：同一下拉框内不能出现同名选项。
+- **说明只在必要时加**：仅滑块和文本框可带一行说明，写作 `名称<br><small>说明</small>`，用来交代端点或方向（“0 为静止”“越小颜色越浓”）。中文不超过 24 个字，不加句号。下拉框和开关靠名称与选项自己说明白。
+- `title` 用英文产品名。`description` 用中文，两三句话说清看到什么、点击会怎样。宿主不翻译这两项。
+
+### 5.4 新增设置的步骤
+
+1. 在 `project.json` 对应分组内加入键、类型、默认值与选项值，在 `controller.js` 声明同样的默认值与范围。
+2. 在 `shared/settings-text.json` 补齐中英文文案，已有的词直接复用。
+3. 在 `tools/verify_package.py` 的 `TAXONOMY_SEQUENCE` 中为新键排定位置，它同时决定所属分组和在所有壁纸中的顺序。
+4. 运行 `python3 tools/sync_shared.py`，再运行 `sh scripts/smoke.sh`。缺少翻译、超长、未使用、手工改动、未排位的键或顺序不符都会报错。

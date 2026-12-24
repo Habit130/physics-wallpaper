@@ -2,6 +2,7 @@
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -670,84 +671,140 @@ class TaxonomyAndSharedSyncTest(unittest.TestCase):
         self.verify_package = verify_package
 
     def _valid_taxonomy_manifest(self):
-        return {
-            "general": {
-                "properties": {
-                    "color_palette": {
-                        "order": 0,
-                        "text": "Color Palette",
-                        "type": "combo",
-                        "value": "rose",
-                        "options": [{"label": "Rose", "value": "rose"}],
-                    },
-                    "dye_source": {
-                        "order": 1,
-                        "text": "Dye Source",
-                        "type": "combo",
-                        "value": "soft-drops",
-                        "options": [{"label": "Soft Drops", "value": "soft-drops"}],
-                    },
-                    "initial_seed": {
-                        "order": 2,
-                        "text": "Initial Seed",
-                        "type": "textinput",
-                        "value": "",
-                    },
-                    "flow_vitality": {
-                        "order": 3,
-                        "text": "Flow Vitality",
-                        "type": "slider",
-                        "min": 0,
-                        "max": 100,
-                        "step": 1,
-                        "fraction": False,
-                        "value": 45,
-                    },
-                    "mouse_mode": {
-                        "order": 4,
-                        "text": "Mouse Interaction",
-                        "type": "combo",
-                        "value": "hover-drag",
-                        "options": [
-                            {"label": "Hover + Drag", "value": "hover-drag"},
-                            {"label": "Drag Only", "value": "drag-only"},
-                            {"label": "Off", "value": "off"},
-                        ],
-                    },
-                    "power_mode": {
-                        "order": 5,
-                        "text": "Power Mode",
-                        "type": "combo",
-                        "value": "balanced",
-                        "options": [
-                            {"label": "Eco", "value": "eco"},
-                            {"label": "Balanced", "value": "balanced"},
-                            {"label": "High", "value": "high"},
-                        ],
-                    },
+        def combo(value, *others):
+            return {"type": "combo", "value": value, "options": [{"value": v} for v in others or (value,)]}
+
+        return self.sync_shared.label_settings(
+            {
+                "general": {
+                    "properties": {
+                        "section_look": {"type": "group"},
+                        "color_palette": combo("rose-dusk"),
+                        "section_motion": {"type": "group"},
+                        "flow_vitality": {
+                            "type": "slider", "min": 0, "max": 100, "step": 1, "fraction": False, "value": 45,
+                        },
+                        "dye_source": combo("soft-drops"),
+                        "section_general": {"type": "group"},
+                        "mouse_mode": combo("hover-drag", "hover-drag", "drag-only", "off"),
+                        "power_mode": combo("balanced", "eco", "balanced", "high"),
+                        "initial_seed": {"type": "textinput", "value": ""},
+                    }
                 }
-            }
-        }
+            },
+            self.sync_shared.load_settings_text(),
+        )
 
     def test_valid_taxonomy_manifest_passes(self):
         problems = []
         self.verify_package.check_taxonomy_properties(self._valid_taxonomy_manifest(), problems)
+        self.verify_package.check_properties(self._valid_taxonomy_manifest(), problems)
         self.assertEqual(problems, [])
 
-    def test_taxonomy_rejects_out_of_order_or_non_last_power_mode(self):
+    def _taxonomy_problems(self, order):
         manifest = self._valid_taxonomy_manifest()
         props = manifest["general"]["properties"]
-        reordered = {
-            "color_palette": props["color_palette"],
-            "flow_vitality": props["flow_vitality"],
-            "initial_seed": props["initial_seed"],
-            "power_mode": props["power_mode"],
-            "mouse_mode": props["mouse_mode"],
-        }
+        manifest["general"]["properties"] = {key: props[key] for key in order}
         problems = []
-        self.verify_package.check_taxonomy_properties({"general": {"properties": reordered}}, problems)
-        self.assertTrue(any('"power_mode" last' in p for p in problems), problems)
-        self.assertTrue(any("docs/taxonomy.md order" in p for p in problems), problems)
+        self.verify_package.check_taxonomy_properties(manifest, problems)
+        return "\n".join(problems)
+
+    def test_taxonomy_fixes_how_the_panel_opens_continues_and_ends(self):
+        order = list(self._valid_taxonomy_manifest()["general"]["properties"])
+        self.assertEqual(self._taxonomy_problems(order), "")
+
+        def swapped(a, b):
+            keys = list(order)
+            i, j = keys.index(a), keys.index(b)
+            keys[i], keys[j] = keys[j], keys[i]
+            return self._taxonomy_problems(keys)
+
+        self.assertIn("to end with", swapped("power_mode", "initial_seed"))
+        self.assertIn("docs/taxonomy.md order", swapped("power_mode", "initial_seed"))
+        self.assertIn("to open with", swapped("section_look", "color_palette"))
+        self.assertIn('"flow_vitality" first', swapped("flow_vitality", "dye_source"))
+        self.assertIn("docs/taxonomy.md order", swapped("color_palette", "dye_source"))
+        self.assertIn("exactly the headings", self._taxonomy_problems([k for k in order if k != "section_motion"]))
+
+    def test_taxonomy_places_every_key(self):
+        manifest = self._valid_taxonomy_manifest()
+        manifest["general"]["properties"]["made_up"] = {"type": "bool", "value": False}
+        problems = []
+        self.verify_package.check_taxonomy_properties(manifest, problems)
+        self.assertTrue(any('"made_up" has no place' in p for p in problems), problems)
+
+    def test_a_heading_takes_no_value_and_needs_words(self):
+        manifest = self._valid_taxonomy_manifest()
+        manifest["general"]["properties"]["section_look"].update(value=True, text=" ")
+        problems = []
+        self.verify_package.check_properties(manifest, problems)
+        self.assertTrue(any("is a heading" in p for p in problems), problems)
+        self.assertTrue(any('needs a non-empty "text" label' in p for p in problems), problems)
+
+    def test_labels_follow_from_keys_and_values_alone(self):
+        token = self.sync_shared.token_for
+        self.assertEqual(token("power_mode"), "ui_pw_power_mode")
+        self.assertEqual(token("flow_pattern", "gentle-figure-8-drift"), "ui_pw_flow_pattern_gentle_figure_8_drift")
+        manifest = self._valid_taxonomy_manifest()
+        table = self.sync_shared.load_settings_text()
+        self.assertEqual(self.sync_shared.label_settings(manifest, table), manifest)
+        general = manifest["general"]
+        self.assertEqual(general["localization"]["zh-chs"]["ui_pw_power_mode_eco"], "省电")
+        self.assertEqual(set(general["localization"]["zh-chs"]), set(general["localization"]["en-us"]))
+        general["properties"]["made_up"] = {"type": "bool", "value": False}
+        with self.assertRaisesRegex(KeyError, "ui_pw_made_up has no zh-chs text"):
+            self.sync_shared.label_settings(manifest, table)
+
+    def test_a_hand_edited_label_or_translation_is_reported(self):
+        def check(edit):
+            manifest = self._valid_taxonomy_manifest()
+            edit(manifest["general"])
+            with tempfile.TemporaryDirectory() as tmp:
+                (pathlib.Path(tmp) / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
+                return self.sync_shared.check_settings_text(tmp)
+
+        self.assertEqual(check(lambda general: None), [])
+        for edit in (
+            lambda general: general["properties"]["power_mode"].update(text="Power Mode"),
+            lambda general: general["properties"]["power_mode"]["options"][0].update(label="Eco"),
+            lambda general: general["localization"]["zh-chs"].update(ui_pw_power_mode="功耗"),
+            lambda general: general.pop("localization"),
+        ):
+            self.assertIn("differ from shared/settings-text.json", check(edit)[0])
+        self.assertIn(
+            "has no zh-chs text",
+            check(lambda general: general["properties"].update(made_up={"type": "bool", "value": True}))[0],
+        )
+
+    def test_settings_text_is_complete_short_and_used(self):
+        """docs/taxonomy.md, section 5: both languages, short names, hints only under wide rows."""
+        table = self.sync_shared.load_settings_text()
+        self.assertEqual(tuple(table), self.sync_shared.SETTINGS_LANGUAGES)
+        self.assertEqual(list(table["zh-chs"]), list(table["en-us"]))
+        used, hintable, choices = set(), set(), {}
+        for name in self.sync_shared.SHARED_TARGETS:
+            manifest = json.loads((VERIFIER.parents[1] / "wallpapers" / name / "project.json").read_text(encoding="utf-8"))
+            for key, prop in manifest["general"]["properties"].items():
+                used.add(prop["text"])
+                if prop["type"] in ("slider", "textinput"):
+                    hintable.add(prop["text"])
+                for option in prop.get("options", []):
+                    used.add(option["label"])
+                    choices.setdefault(prop["text"], set()).add(option["label"])
+        self.assertEqual(set(table["zh-chs"]) - used, set(), "unused tokens")
+        limits = {"zh-chs": (8, 24), "en-us": (20, 60)}
+        for language, texts in table.items():
+            name_limit, hint_limit = limits[language]
+            for token, text in texts.items():
+                with self.subTest(language=language, token=token):
+                    match = re.fullmatch(r"([^<>]+)(?:<br><small>([^<>]+)</small>)?", text)
+                    self.assertIsNotNone(match, text)
+                    self.assertLessEqual(len(match.group(1)), name_limit)
+                    if match.group(2):
+                        self.assertIn(token, hintable)
+                        self.assertLessEqual(len(match.group(2)), hint_limit)
+            for name, options in choices.items():
+                self.assertEqual(len({texts[option] for option in options}), len(options), name)
 
     def test_taxonomy_requires_slider_step_and_standard_mouse_and_power_options(self):
         manifest = self._valid_taxonomy_manifest()

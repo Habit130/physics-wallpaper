@@ -15,7 +15,7 @@ const { createController, PROPERTY_OPTIONS, POWER_PROFILES } = require(path.join
 const { createHostBridge } = require(path.join(PACKAGE, 'host-bridge.js'));
 
 const manifest = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'project.json'), 'utf8'));
-const MANIFEST_PROPERTIES = manifest.general.properties;
+const MANIFEST_PROPERTIES = require('./helpers/controls.js')(manifest);
 
 // ---- the Driving Field descriptor, evaluated as solver.js's force pass does ----
 //
@@ -39,33 +39,16 @@ test('every manifest default is the controller default', () => {
     assert.deepEqual(Object.keys(settings).sort(), Object.keys(MANIFEST_PROPERTIES).sort());
 });
 
-test('the manifest declares exactly the eight calm Silk Dye controls, with Power Mode last and no visual_mode', () => {
+test('the manifest declares exactly the eight calm Silk Dye controls in taxonomy order, with no visual_mode', () => {
     assert.deepEqual(Object.keys(MANIFEST_PROPERTIES), [
-        'color_palette', 'dye_source', 'flow_pattern', 'initial_seed', 'flow_vitality', 'auto_rotate', 'mouse_mode', 'power_mode',
+        'color_palette', 'flow_vitality', 'dye_source', 'flow_pattern', 'auto_rotate', 'mouse_mode', 'power_mode', 'initial_seed',
     ]);
-    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].text), [
-        'Color Palette', 'Dye Source', 'Flow Pattern', 'Initial Seed', 'Flow Vitality', 'Auto-Rotate Interval', 'Mouse Interaction', 'Power Mode',
-    ]);
-    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].order), [0, 1, 2, 3, 4, 5, 6, 7]);
-    assert.ok(!('visual_mode' in MANIFEST_PROPERTIES));
     assert.ok(!('visual_mode' in PROPERTY_OPTIONS));
     assert.ok(!('visual_mode' in createController().getState().settings));
-    assert.deepEqual(MANIFEST_PROPERTIES.dye_source, {
-        order: 1, text: 'Dye Source', type: 'combo', value: 'soft-drops',
-        options: [
-            { label: 'Soft Drops', value: 'soft-drops' },
-            { label: 'Pointer Only', value: 'pointer-only' },
-        ],
-    });
-    assert.deepEqual(MANIFEST_PROPERTIES.power_mode, {
-        order: 7, text: 'Power Mode', type: 'combo', value: 'balanced',
-        options: [
-            { label: 'Eco', value: 'eco' },
-            { label: 'Balanced', value: 'balanced' },
-            { label: 'High', value: 'high' },
-        ],
-    });
+    assert.deepEqual(MANIFEST_PROPERTIES.dye_source.options.map(option => option.value), ['soft-drops', 'pointer-only']);
     assert.deepEqual(PROPERTY_OPTIONS.power_mode, ['eco', 'balanced', 'high']);
+    // The interval does nothing for a fixed pattern, so the panel hides it.
+    assert.equal(MANIFEST_PROPERTIES.auto_rotate.condition, "flow_pattern.value == 'random-cycle'");
 });
 
 test('the Power Mode profiles are the Stage 3 resource budgets, with Balanced the default', () => {

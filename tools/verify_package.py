@@ -28,23 +28,57 @@ HTML_SUFFIXES = (".html", ".htm")
 REMOTE_SCHEMES = ("http", "https", "ws", "wss", "ftp")
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 # User property types a web wallpaper may declare under "general": {"properties": ...}.
-PROPERTY_TYPES = ("combo", "slider", "bool", "textinput", "color")
+# A "group" is a foldable heading over the rows after it: it has a label and no value.
+PROPERTY_TYPES = ("combo", "slider", "bool", "textinput", "color", "group")
 
 CONDITION_REF = re.compile(r"\b([A-Za-z_]\w*)\.value\b")
 CONDITION_CMP = re.compile(r"""\b([A-Za-z_]\w*)\.value\s*(?:==|!=)\s*(['"])([^'"]*)\2""")
 
-# Canonical cross-cutting control order and options from docs/taxonomy.md.
+# Every settings key in panel order, headings included (docs/taxonomy.md, section 5).
+# A new key is added here once, which fixes its section and its place in every panel.
 TAXONOMY_SEQUENCE = (
+    "section_look",
     "color_palette",
-    "dye_source",
-    "flow_pattern",
-    "initial_seed",
+    "time_of_day",
+    "field",
+    "pool_floor",
+    "water_depth",
+    "pattern_size",
+    "relief",
+    "landscape",
+    "flock_size",
+    "view_tilt",
+    "size",
+    "placement",
+    "coverage_density",
+    "pigment_mix",
+    "viscosity_contrast",
+    "color_range",
+    "contours",
+    "color_bar",
+    "section_motion",
     "flow_vitality",
+    "rainfall",
+    "growth_pattern",
+    "cohesion",
+    "dye_source",
+    "lightning_frequency",
+    "flow_pattern",
     "auto_rotate",
+    "forcing_scale",
+    "viscosity",
+    "drag",
+    "section_general",
     "mouse_mode",
     "power_mode",
+    "initial_seed",
 )
-TAXONOMY_REQUIRED = ("color_palette", "initial_seed", "flow_vitality", "mouse_mode", "power_mode")
+# Every panel opens, continues and ends the same way.
+TAXONOMY_SECTIONS = ("section_look", "section_motion", "section_general")
+TAXONOMY_HEAD = ("section_look", "color_palette")
+TAXONOMY_MOTION = ("section_motion", "flow_vitality")
+TAXONOMY_TAIL = ("section_general", "mouse_mode", "power_mode", "initial_seed")
+TAXONOMY_REQUIRED = TAXONOMY_HEAD + TAXONOMY_MOTION + TAXONOMY_TAIL
 TAXONOMY_MOUSE_OPTIONS = ["hover-drag", "drag-only", "off"]
 TAXONOMY_POWER_OPTIONS = ["eco", "balanced", "high"]
 
@@ -242,6 +276,10 @@ def check_properties(manifest, problems):
         if kind not in PROPERTY_TYPES:
             problems.append(f'{where} has unsupported type {kind!r} (one of {", ".join(PROPERTY_TYPES)})')
             continue
+        if kind == "group":
+            if "value" in prop or "condition" in prop:
+                problems.append(f'{where} is a heading and takes no "value" or "condition"')
+            continue
         if "value" not in prop:
             problems.append(f'{where} needs a default "value"')
             continue
@@ -297,17 +335,27 @@ def check_taxonomy_properties(manifest, problems):
         if req not in properties:
             problems.append(f'{MANIFEST}: taxonomy requires cross-cutting property "{req}"')
 
-    if keys and keys[0] != "color_palette":
-        problems.append(f'{MANIFEST}: taxonomy requires "color_palette" first (found "{keys[0]}")')
-    if keys and keys[-1] != "power_mode":
-        problems.append(f'{MANIFEST}: taxonomy requires "power_mode" last (found "{keys[-1]}")')
+    if tuple(keys[:2]) != TAXONOMY_HEAD:
+        problems.append(f'{MANIFEST}: taxonomy requires the panel to open with {", ".join(TAXONOMY_HEAD)}')
+    motion = keys.index("section_motion") if "section_motion" in keys else 0
+    if "section_motion" in keys and tuple(keys[motion:motion + 2]) != TAXONOMY_MOTION:
+        problems.append(f'{MANIFEST}: taxonomy requires "flow_vitality" first under "section_motion"')
+    if tuple(keys[-4:]) != TAXONOMY_TAIL:
+        problems.append(f'{MANIFEST}: taxonomy requires the panel to end with {", ".join(TAXONOMY_TAIL)}')
+    groups = tuple(
+        key for key, prop in properties.items() if isinstance(prop, dict) and prop.get("type") == "group"
+    )
+    if groups != TAXONOMY_SECTIONS:
+        problems.append(f'{MANIFEST}: taxonomy requires exactly the headings {", ".join(TAXONOMY_SECTIONS)}')
 
-    present = [key for key in TAXONOMY_SEQUENCE if key in properties]
-    indices = [keys.index(key) for key in present]
-    if indices != sorted(indices):
+    for key in keys:
+        if key not in TAXONOMY_SEQUENCE:
+            problems.append(f'{MANIFEST}: property "{key}" has no place in TAXONOMY_SEQUENCE yet')
+    known = [key for key in keys if key in TAXONOMY_SEQUENCE]
+    if known != sorted(known, key=TAXONOMY_SEQUENCE.index):
         problems.append(
-            f"{MANIFEST}: cross-cutting controls must follow docs/taxonomy.md order "
-            f"({', '.join(TAXONOMY_SEQUENCE)})"
+            f"{MANIFEST}: controls must follow docs/taxonomy.md order "
+            f"({', '.join(sorted(known, key=TAXONOMY_SEQUENCE.index))})"
         )
 
     for name, prop in properties.items():

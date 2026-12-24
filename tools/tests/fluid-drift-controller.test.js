@@ -19,7 +19,7 @@ const { createController, PROPERTY_OPTIONS, SLIDERS, POWER_PROFILES } = require(
 const { createHostBridge } = require(path.join(PACKAGE, 'host-bridge.js'));
 
 const manifest = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'project.json'), 'utf8'));
-const MANIFEST_PROPERTIES = manifest.general.properties;
+const MANIFEST_PROPERTIES = require('./helpers/controls.js')(manifest);
 const MANIFEST_DEFAULTS = Object.fromEntries(
     Object.entries(MANIFEST_PROPERTIES).map(([name, property]) => [name, property.value]));
 
@@ -30,25 +30,14 @@ function props (values) {
 
 // ---- manifest parity ----
 
-test('the manifest declares the ten Fluid Drift controls in the accepted order, with Power Mode last', () => {
+test('the manifest declares the ten Fluid Drift controls in taxonomy order', () => {
     assert.deepEqual(Object.keys(MANIFEST_PROPERTIES), [
-        'color_palette', 'flow_pattern', 'initial_seed', 'flow_vitality', 'auto_rotate',
-        'mouse_mode', 'coverage_density', 'pigment_mix', 'viscosity_contrast', 'power_mode',
+        'color_palette', 'coverage_density', 'pigment_mix', 'viscosity_contrast',
+        'flow_vitality', 'flow_pattern', 'auto_rotate', 'mouse_mode', 'power_mode', 'initial_seed',
     ]);
-    assert.deepEqual(Object.values(MANIFEST_PROPERTIES).map(p => p.text), [
-        'Color Palette', 'Flow Pattern', 'Initial Seed', 'Flow Vitality', 'Auto-Rotate Interval',
-        'Mouse Interaction', 'Coverage Density', 'Pigment Mix', 'Viscosity Contrast', 'Power Mode',
-    ]);
-    assert.deepEqual(Object.values(MANIFEST_PROPERTIES).map(p => p.order), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    assert.deepEqual(MANIFEST_PROPERTIES.power_mode, {
-        order: 9, text: 'Power Mode', type: 'combo', value: 'balanced',
-        options: [
-            { label: 'Eco', value: 'eco' },
-            { label: 'Balanced', value: 'balanced' },
-            { label: 'High', value: 'high' },
-        ],
-    });
     assert.deepEqual(PROPERTY_OPTIONS.power_mode, ['eco', 'balanced', 'high']);
+    // The interval does nothing for a fixed pattern, so the panel hides it.
+    assert.equal(MANIFEST_PROPERTIES.auto_rotate.condition, "flow_pattern.value == 'random-cycle'");
 });
 
 test('the manifest carries the accepted defaults and ranges', () => {

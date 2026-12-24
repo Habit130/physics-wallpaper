@@ -2,77 +2,46 @@
   "title": "Fluid Drift",
   "type": "web",
   "file": "index.html",
-  "description": "Persistent two-tone liquid marbling on a dark canvas, built on PavelDoGreat/WebGL-Fluid-Simulation (MIT). Two immiscible pigments that never fade or blend to grey are stretched into ribbons by slow cyclic currents: twin-vortex reversal, tidal shear, breeze sweeps and multi-cell breathing, with optional timed rotation. Five two-tone palettes with Rose & Lavender Dusk by default; an optional seed replays an evolution. Runs fully offline.",
+  "description": "两种互不相溶的颜料，被缓慢的水流拉成大理石般的纹路，不褪色、不混灰。移动鼠标可以搅动它。基于 PavelDoGreat/WebGL-Fluid-Simulation（MIT），完全离线运行。",
   "preview": "preview.jpg",
   "general": {
     "properties": {
-      "color_palette": {
+      "section_look": {
         "order": 0,
-        "text": "Color Palette",
+        "text": "ui_pw_section_look",
+        "type": "group"
+      },
+      "color_palette": {
+        "order": 1,
+        "text": "ui_pw_color_palette",
         "type": "combo",
         "value": "rose-lavender",
         "options": [
-          { "label": "Rose & Lavender Dusk", "value": "rose-lavender" },
-          { "label": "Rose & Champagne", "value": "rose-champagne" },
-          { "label": "Aurora Teal & Violet", "value": "aurora" },
-          { "label": "Ember Amber & Crimson", "value": "ember" },
-          { "label": "Moonlit Silver & Ice", "value": "moonlit" }
-        ]
-      },
-      "flow_pattern": {
-        "order": 1,
-        "text": "Flow Pattern",
-        "type": "combo",
-        "value": "random-cycle",
-        "options": [
-          { "label": "Random Cycle", "value": "random-cycle" },
-          { "label": "Twin-Vortex Reversal", "value": "twin-vortex-reversal" },
-          { "label": "Tidal Shear Drift", "value": "tidal-shear-drift" },
-          { "label": "Breeze Sweeps", "value": "breeze-sweeps" },
-          { "label": "Multi-Cell Breathing", "value": "multi-cell-breathing" }
-        ]
-      },
-      "initial_seed": {
-        "order": 2,
-        "text": "Initial Seed",
-        "type": "textinput",
-        "value": ""
-      },
-      "flow_vitality": {
-        "order": 3,
-        "text": "Flow Vitality",
-        "type": "slider",
-        "min": 0,
-        "max": 100,
-        "step": 1,
-        "fraction": false,
-        "value": 45
-      },
-      "auto_rotate": {
-        "order": 4,
-        "text": "Auto-Rotate Interval",
-        "type": "combo",
-        "value": "10m",
-        "options": [
-          { "label": "Off", "value": "off" },
-          { "label": "10 min", "value": "10m" },
-          { "label": "30 min", "value": "30m" }
-        ]
-      },
-      "mouse_mode": {
-        "order": 5,
-        "text": "Mouse Interaction",
-        "type": "combo",
-        "value": "hover-drag",
-        "options": [
-          { "label": "Hover + Drag", "value": "hover-drag" },
-          { "label": "Drag Only", "value": "drag-only" },
-          { "label": "Off", "value": "off" }
+          {
+            "label": "ui_pw_color_palette_rose_lavender",
+            "value": "rose-lavender"
+          },
+          {
+            "label": "ui_pw_color_palette_rose_champagne",
+            "value": "rose-champagne"
+          },
+          {
+            "label": "ui_pw_color_palette_aurora",
+            "value": "aurora"
+          },
+          {
+            "label": "ui_pw_color_palette_ember",
+            "value": "ember"
+          },
+          {
+            "label": "ui_pw_color_palette_moonlit",
+            "value": "moonlit"
+          }
         ]
       },
       "coverage_density": {
-        "order": 6,
-        "text": "Coverage Density",
+        "order": 2,
+        "text": "ui_pw_coverage_density",
         "type": "slider",
         "min": 20,
         "max": 85,
@@ -81,8 +50,8 @@
         "value": 52
       },
       "pigment_mix": {
-        "order": 7,
-        "text": "Pigment Mix",
+        "order": 3,
+        "text": "ui_pw_pigment_mix",
         "type": "slider",
         "min": 20,
         "max": 80,
@@ -91,8 +60,8 @@
         "value": 50
       },
       "viscosity_contrast": {
-        "order": 8,
-        "text": "Viscosity Contrast",
+        "order": 4,
+        "text": "ui_pw_viscosity_contrast",
         "type": "slider",
         "min": 0,
         "max": 100,
@@ -100,16 +69,190 @@
         "fraction": false,
         "value": 60
       },
-      "power_mode": {
+      "section_motion": {
+        "order": 5,
+        "text": "ui_pw_section_motion",
+        "type": "group"
+      },
+      "flow_vitality": {
+        "order": 6,
+        "text": "ui_pw_flow_vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 45
+      },
+      "flow_pattern": {
+        "order": 7,
+        "text": "ui_pw_flow_pattern",
+        "type": "combo",
+        "value": "random-cycle",
+        "options": [
+          {
+            "label": "ui_pw_flow_pattern_random_cycle",
+            "value": "random-cycle"
+          },
+          {
+            "label": "ui_pw_flow_pattern_twin_vortex_reversal",
+            "value": "twin-vortex-reversal"
+          },
+          {
+            "label": "ui_pw_flow_pattern_tidal_shear_drift",
+            "value": "tidal-shear-drift"
+          },
+          {
+            "label": "ui_pw_flow_pattern_breeze_sweeps",
+            "value": "breeze-sweeps"
+          },
+          {
+            "label": "ui_pw_flow_pattern_multi_cell_breathing",
+            "value": "multi-cell-breathing"
+          }
+        ]
+      },
+      "auto_rotate": {
+        "order": 8,
+        "text": "ui_pw_auto_rotate",
+        "type": "combo",
+        "value": "10m",
+        "options": [
+          {
+            "label": "ui_pw_auto_rotate_off",
+            "value": "off"
+          },
+          {
+            "label": "ui_pw_auto_rotate_10m",
+            "value": "10m"
+          },
+          {
+            "label": "ui_pw_auto_rotate_30m",
+            "value": "30m"
+          }
+        ],
+        "condition": "flow_pattern.value == 'random-cycle'"
+      },
+      "section_general": {
         "order": 9,
-        "text": "Power Mode",
+        "text": "ui_pw_section_general",
+        "type": "group"
+      },
+      "mouse_mode": {
+        "order": 10,
+        "text": "ui_pw_mouse_mode",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          {
+            "label": "ui_pw_mouse_mode_hover_drag",
+            "value": "hover-drag"
+          },
+          {
+            "label": "ui_pw_mouse_mode_drag_only",
+            "value": "drag-only"
+          },
+          {
+            "label": "ui_pw_mouse_mode_off",
+            "value": "off"
+          }
+        ]
+      },
+      "power_mode": {
+        "order": 11,
+        "text": "ui_pw_power_mode",
         "type": "combo",
         "value": "balanced",
         "options": [
-          { "label": "Eco", "value": "eco" },
-          { "label": "Balanced", "value": "balanced" },
-          { "label": "High", "value": "high" }
+          {
+            "label": "ui_pw_power_mode_eco",
+            "value": "eco"
+          },
+          {
+            "label": "ui_pw_power_mode_balanced",
+            "value": "balanced"
+          },
+          {
+            "label": "ui_pw_power_mode_high",
+            "value": "high"
+          }
         ]
+      },
+      "initial_seed": {
+        "order": 12,
+        "text": "ui_pw_initial_seed",
+        "type": "textinput",
+        "value": ""
+      }
+    },
+    "localization": {
+      "zh-chs": {
+        "ui_pw_section_look": "画面",
+        "ui_pw_color_palette": "配色",
+        "ui_pw_color_palette_rose_lavender": "玫瑰薰衣草",
+        "ui_pw_color_palette_rose_champagne": "玫瑰香槟",
+        "ui_pw_color_palette_aurora": "极光",
+        "ui_pw_color_palette_ember": "琥珀绯红",
+        "ui_pw_color_palette_moonlit": "月银冰蓝",
+        "ui_pw_coverage_density": "颜料覆盖<br><small>颜料约占屏幕的百分比</small>",
+        "ui_pw_pigment_mix": "双色比例<br><small>50 为各占一半</small>",
+        "ui_pw_viscosity_contrast": "质感差异<br><small>越大，一色越松散、另一色越凝聚</small>",
+        "ui_pw_section_motion": "动态",
+        "ui_pw_flow_vitality": "速度<br><small>0 为静止</small>",
+        "ui_pw_flow_pattern": "流动方式",
+        "ui_pw_flow_pattern_random_cycle": "自动轮换",
+        "ui_pw_flow_pattern_twin_vortex_reversal": "双涡往复",
+        "ui_pw_flow_pattern_tidal_shear_drift": "潮汐推拉",
+        "ui_pw_flow_pattern_breeze_sweeps": "微风掠过",
+        "ui_pw_flow_pattern_multi_cell_breathing": "多格呼吸",
+        "ui_pw_auto_rotate": "轮换间隔",
+        "ui_pw_auto_rotate_off": "保持不变",
+        "ui_pw_auto_rotate_10m": "10 分钟",
+        "ui_pw_auto_rotate_30m": "30 分钟",
+        "ui_pw_section_general": "互动与性能",
+        "ui_pw_mouse_mode": "鼠标互动",
+        "ui_pw_mouse_mode_hover_drag": "移动与拖动",
+        "ui_pw_mouse_mode_drag_only": "仅拖动",
+        "ui_pw_mouse_mode_off": "关闭",
+        "ui_pw_power_mode": "画质与功耗",
+        "ui_pw_power_mode_eco": "省电",
+        "ui_pw_power_mode_balanced": "均衡",
+        "ui_pw_power_mode_high": "高画质",
+        "ui_pw_initial_seed": "画面种子<br><small>同一文字重现同一画面，留空则每次随机</small>"
+      },
+      "en-us": {
+        "ui_pw_section_look": "Look",
+        "ui_pw_color_palette": "Colors",
+        "ui_pw_color_palette_rose_lavender": "Rose & Lavender",
+        "ui_pw_color_palette_rose_champagne": "Rose & Champagne",
+        "ui_pw_color_palette_aurora": "Aurora",
+        "ui_pw_color_palette_ember": "Amber & Crimson",
+        "ui_pw_color_palette_moonlit": "Silver & Ice",
+        "ui_pw_coverage_density": "Coverage<br><small>Rough share of the screen, in percent</small>",
+        "ui_pw_pigment_mix": "Color Balance<br><small>50 is an even split</small>",
+        "ui_pw_viscosity_contrast": "Texture Contrast<br><small>Higher makes one color looser, the other tighter</small>",
+        "ui_pw_section_motion": "Motion",
+        "ui_pw_flow_vitality": "Speed<br><small>0 is still</small>",
+        "ui_pw_flow_pattern": "Flow",
+        "ui_pw_flow_pattern_random_cycle": "Take Turns",
+        "ui_pw_flow_pattern_twin_vortex_reversal": "Reversing Twins",
+        "ui_pw_flow_pattern_tidal_shear_drift": "Tides",
+        "ui_pw_flow_pattern_breeze_sweeps": "Breeze",
+        "ui_pw_flow_pattern_multi_cell_breathing": "Breathing Cells",
+        "ui_pw_auto_rotate": "Change Every",
+        "ui_pw_auto_rotate_off": "Stay the Same",
+        "ui_pw_auto_rotate_10m": "10 min",
+        "ui_pw_auto_rotate_30m": "30 min",
+        "ui_pw_section_general": "Interaction & Power",
+        "ui_pw_mouse_mode": "Mouse",
+        "ui_pw_mouse_mode_hover_drag": "Move & Drag",
+        "ui_pw_mouse_mode_drag_only": "Drag Only",
+        "ui_pw_mouse_mode_off": "Off",
+        "ui_pw_power_mode": "Quality",
+        "ui_pw_power_mode_eco": "Low Power",
+        "ui_pw_power_mode_balanced": "Balanced",
+        "ui_pw_power_mode_high": "High Quality",
+        "ui_pw_initial_seed": "Seed<br><small>The same text replays the same scene; empty is random</small>"
       }
     }
   }

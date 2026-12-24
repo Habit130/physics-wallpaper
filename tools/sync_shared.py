@@ -1,23 +1,35 @@
 #!/usr/bin/env python3
-"""Synchronize or verify shared runtime modules across self-contained wallpaper packages.
+"""Synchronize or verify shared runtime modules and settings text across wallpaper packages.
 
 WallpaperMachine requires every directory under `wallpapers/` to be fully
 self-contained (no relative imports outside the package directory). Instead of
 introducing a bundler or npm toolchain, cross-cutting runtime modules live once
 under `shared/` and are copied deterministically into each target package.
 
+The words of the settings panel live once in `shared/settings-text.json`, a table
+per Wallpaper Engine language code. Labels follow from the property key and the
+option value alone (docs/taxonomy.md, section 5), so a manifest only declares
+keys, types and values: this tool writes each `text`, option `label`, `order` and
+the `general.localization` tables.
+
 Usage:
-    python3 tools/sync_shared.py           # copy shared modules to target packages
+    python3 tools/sync_shared.py           # copy shared modules and settings text
     python3 tools/sync_shared.py --check   # exit 0 if all copies match shared/, 1 otherwise
 """
 
 import argparse
+import json
 import pathlib
+import re
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 SHARED_DIR = REPO_ROOT / "shared"
 WALLPAPERS_DIR = REPO_ROOT / "wallpapers"
+SETTINGS_TEXT = "settings-text.json"
+# The panel shows a token in the app's language, then in en-us.
+SETTINGS_LANGUAGES = ("zh-chs", "en-us")
+TOKEN_PREFIX = "ui_pw_"
 
 # Mapping from package directory name -> { package_relative_path: shared_filename }.
 # `fluid-baseline` is the frozen Stage 1 upstream baseline and is intentionally omitted.
@@ -60,13 +72,92 @@ SHARED_TARGETS = {
         "page-shell.js": "page-shell.js",
         "gl2.js": "gl2.js",
     },
+    "clearwater": {
+        "host-bridge.js": "host-bridge.js",
+        "controller-core.js": "controller-core.js",
+        "page-shell.js": "page-shell.js",
+        "gl2.js": "gl2.js",
+    },
     "event-horizon": {
         "host-bridge.js": "host-bridge.js",
         "controller-core.js": "controller-core.js",
         "page-shell.js": "page-shell.js",
         "gl2.js": "gl2.js",
     },
+    "morphogen": {
+        "host-bridge.js": "host-bridge.js",
+        "controller-core.js": "controller-core.js",
+        "page-shell.js": "page-shell.js",
+        "gl2.js": "gl2.js",
+    },
+    "murmuration": {
+        "host-bridge.js": "host-bridge.js",
+        "controller-core.js": "controller-core.js",
+        "page-shell.js": "page-shell.js",
+        "gl2.js": "gl2.js",
+    },
 }
+
+
+def token_for(key, value=None):
+    """The label token of a property, or of one option of a combo."""
+    words = key if value is None else f"{key}_{value}"
+    return TOKEN_PREFIX + re.sub(r"[^a-z0-9]+", "_", str(words).lower())
+
+
+def load_settings_text(shared_dir=SHARED_DIR):
+    return json.loads((pathlib.Path(shared_dir) / SETTINGS_TEXT).read_text(encoding="utf-8"))
+
+
+def label_settings(manifest, table):
+    """Return a copy of `manifest` with every settings label, order and translation filled in.
+
+    Raises KeyError naming the first token without text in every language.
+    """
+    manifest = json.loads(json.dumps(manifest))
+    general = manifest["general"]
+    used = []
+
+    def label(*key):
+        token = token_for(*key)
+        for language in SETTINGS_LANGUAGES:
+            if token not in table[language]:
+                raise KeyError(f"{token} has no {language} text in shared/{SETTINGS_TEXT}")
+        if token not in used:
+            used.append(token)
+        return token
+
+    labelled = {}
+    for order, (key, prop) in enumerate(general["properties"].items()):
+        entry = {"order": order, "text": label(key)}
+        entry.update((k, v) for k, v in prop.items() if k not in entry)
+        if "options" in entry:
+            entry["options"] = [
+                {"label": label(key, option["value"]), "value": option["value"]}
+                for option in entry["options"]
+            ]
+        labelled[key] = entry
+    general["properties"] = labelled
+    general["localization"] = {
+        language: {token: table[language][token] for token in used}
+        for language in SETTINGS_LANGUAGES
+    }
+    return manifest
+
+
+def check_settings_text(package_dir, shared_dir=SHARED_DIR):
+    """Return a problem when a package's settings labels differ from the shared text."""
+    path = pathlib.Path(package_dir) / "project.json"
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        expected = label_settings(manifest, load_settings_text(shared_dir))
+    except KeyError as exc:
+        return [f"project.json: settings text: {exc.args[0]}"]
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        return [f"project.json: settings text cannot be checked: {exc}"]
+    if manifest != expected:
+        return ["project.json settings labels differ from shared/settings-text.json (run python3 tools/sync_shared.py)"]
+    return []
 
 
 def check_package_sync(package_dir, shared_dir=SHARED_DIR, targets=SHARED_TARGETS):
@@ -87,12 +178,13 @@ def check_package_sync(package_dir, shared_dir=SHARED_DIR, targets=SHARED_TARGET
             continue
         if dest.read_bytes() != src.read_bytes():
             problems.append(f"{dest_rel} differs from shared/{src_name} (run python3 tools/sync_shared.py)")
-    return problems
+    return problems + check_settings_text(pkg, shared_dir)
 
 
 def sync_all(wallpapers_dir=WALLPAPERS_DIR, shared_dir=SHARED_DIR, targets=SHARED_TARGETS):
-    """Copy every mapped shared file into its target wallpaper package."""
+    """Copy every mapped shared file into its target package and write its settings text."""
     updated = []
+    table = load_settings_text(shared_dir)
     for pkg_name, mapping in sorted(targets.items()):
         pkg = pathlib.Path(wallpapers_dir) / pkg_name
         if not pkg.is_dir():
@@ -104,6 +196,12 @@ def sync_all(wallpapers_dir=WALLPAPERS_DIR, shared_dir=SHARED_DIR, targets=SHARE
             if not dest.is_file() or dest.read_bytes() != data:
                 dest.write_bytes(data)
                 updated.append(f"wallpapers/{pkg_name}/{dest_rel}")
+        path = pkg / "project.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        text = json.dumps(label_settings(manifest, table), ensure_ascii=False, indent=2) + "\n"
+        if path.read_text(encoding="utf-8") != text:
+            path.write_text(text, encoding="utf-8")
+            updated.append(f"wallpapers/{pkg_name}/project.json")
     return updated
 
 

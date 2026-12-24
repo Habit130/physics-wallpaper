@@ -6,6 +6,9 @@
 
 仓库下 `wallpapers/` 中每个目录均为完全自包含、离线可运行的 Wallpaper Engine `web` 格式壁纸包：
 
+- `wallpapers/clearwater`（**Clearwater**）：阳光下的一池清水，水波把光折射聚焦成游动的光网，落在瓷砖、细沙或卵石上；可调水深与雨势，移动鼠标划水，点击溅起涟漪。
+- `wallpapers/morphogen`（**Morphogen**）：反应扩散长出的斑点、迷宫与珊瑚纹样，像青花、赤陶浮雕瓷片，缓慢变化不停；移动鼠标抹开纹样，它会自己长回来，拖动种下新的生长点。
+- `wallpapers/murmuration`（**Murmuration**）：黄昏里成千上万只椋鸟在湖面、远山或芦苇荡上空聚散翻卷，偶尔有猎鹰闯入；鼠标经过惊散鸟群，随后自己合拢。
 - `wallpapers/thunderhead`（**Thunderhead**）：海上雷暴，光线步进的真实体积云。云塔生长、展开云砧、降雨、消散，闪电从云内部照亮云体；天色跟随本地时钟，夜间为真实月相，点击可召来闪电。
 - `wallpapers/event-horizon`（**Event Horizon**）：史瓦西黑洞与吸积盘，光线按测地线弯曲；可调视角、大小与摆放位置，点击可投入一团气体。
 - `wallpapers/fluid-flow`（**Fluid Flow**）：平静阻尼态开放耗散染料（Silk Dye），支持正交的注入源与 5 类解析流场轮换。
@@ -16,6 +19,6 @@
 
 ## 文档
 
-- 分类基准：[docs/taxonomy.md](docs/taxonomy.md)（后续新增壁纸、注入方式、扰动方式与配置项需遵循该规范）
+- 分类基准：[docs/taxonomy.md](docs/taxonomy.md)（后续新增壁纸、注入方式、扰动方式与配置项需遵循该规范，设置面板的分组与用词见第 5 节）
 - 构建与验证：[docs/build.md](docs/build.md)
 - GitHub 仓库：https://github.com/Habit130/physics-wallpaper
