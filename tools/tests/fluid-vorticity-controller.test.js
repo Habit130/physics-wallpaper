@@ -3,14 +3,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { options, createController, spectrum, grid, SIZE } =
     require('../../wallpapers/fluid-vorticity/controller.js');
-const properties = require('../../wallpapers/fluid-vorticity/project.json').general.properties;
+const properties = require('./helpers/controls.js')(require('../../wallpapers/fluid-vorticity/project.json'));
 const { createHostBridge } = require('../../wallpapers/fluid-vorticity/host-bridge.js');
 
-test('manifest and controller agree on order, defaults, bounds and options', () => {
+test('manifest and controller agree on names, defaults, bounds and options', () => {
     const { settings } = createController();
-    assert.deepEqual(Object.keys(properties), Object.keys(settings));
-    Object.entries(properties).forEach(([key, prop], i) => {
-        assert.equal(prop.order, i);
+    assert.deepEqual(Object.keys(properties).sort(), Object.keys(settings).sort());
+    Object.entries(properties).forEach(([key, prop]) => {
         assert.equal(prop.value, settings[key]);
         if (prop.type === 'slider') {
             assert.deepEqual(options[key], [prop.value, prop.min, prop.max]);

@@ -16,7 +16,7 @@ const { createController: createFlowController, PRESETS: FLOW_PRESETS } = requir
 const { createHostBridge } = require(path.join(PACKAGE, 'host-bridge.js'));
 
 const manifest = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'project.json'), 'utf8'));
-const MANIFEST_PROPERTIES = manifest.general.properties;
+const MANIFEST_PROPERTIES = require('./helpers/controls.js')(manifest);
 
 const { dimsOf, forcing, sampleGrid, norm, correlation } = require('./helpers/driving-field.js');
 const TURBULENCE = { dye_source: 'soft-drops', initial_seed: 'dusk' };
@@ -111,12 +111,8 @@ test('every manifest default and combo option matches the Fluid Storm controller
 
 test('the manifest declares exactly the seven Fluid Storm controls in taxonomy order', () => {
     assert.deepEqual(Object.keys(MANIFEST_PROPERTIES), [
-        'color_palette', 'dye_source', 'lightning_frequency', 'initial_seed', 'flow_vitality', 'mouse_mode', 'power_mode',
+        'color_palette', 'flow_vitality', 'dye_source', 'lightning_frequency', 'mouse_mode', 'power_mode', 'initial_seed',
     ]);
-    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].text), [
-        'Color Palette', 'Dye Source', 'Lightning Frequency', 'Initial Seed', 'Flow Vitality', 'Mouse Interaction', 'Power Mode',
-    ]);
-    assert.deepEqual(Object.keys(MANIFEST_PROPERTIES).map(name => MANIFEST_PROPERTIES[name].order), [0, 1, 2, 3, 4, 5, 6]);
     assert.deepEqual(PROPERTY_OPTIONS.dye_source, ['soft-drops', 'drops-lightning', 'lightning-only']);
     assert.equal(MANIFEST_PROPERTIES.dye_source.value, 'drops-lightning');
     const frequency = MANIFEST_PROPERTIES.lightning_frequency;

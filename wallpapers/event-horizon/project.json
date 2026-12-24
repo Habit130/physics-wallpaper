@@ -2,52 +2,42 @@
   "title": "Event Horizon",
   "type": "web",
   "file": "index.html",
-  "description": "A black hole and its glowing disk, drawn with exact light paths through curved space: the far side of the disk bends up over the shadow, stars smear into arcs, and gas brightens as it swings towards you. Click to drop a clump of gas into orbit. Runs fully offline.",
+  "description": "黑洞与发光的吸积盘，按弯曲时空中的真实光路绘制：盘的背面翻到阴影上方，星光被拉成弧线。点击可向轨道投入一团气体。完全离线运行。",
   "preview": "preview.jpg",
   "general": {
     "properties": {
-      "color_palette": {
+      "section_look": {
         "order": 0,
-        "text": "Color Palette",
+        "text": "ui_pw_section_look",
+        "type": "group"
+      },
+      "color_palette": {
+        "order": 1,
+        "text": "ui_pw_color_palette",
         "type": "combo",
         "value": "amber-ember",
         "options": [
-          { "label": "Amber Ember", "value": "amber-ember" },
-          { "label": "Aurora Cyan-Violet", "value": "aurora" },
-          { "label": "Rose Dusk Pink", "value": "rose-dusk" },
-          { "label": "Moonlit Silver", "value": "moonlit-silver" }
-        ]
-      },
-      "initial_seed": {
-        "order": 1,
-        "text": "Initial Seed",
-        "type": "textinput",
-        "value": ""
-      },
-      "flow_vitality": {
-        "order": 2,
-        "text": "Flow Vitality",
-        "type": "slider",
-        "min": 0,
-        "max": 100,
-        "step": 1,
-        "fraction": false,
-        "value": 40
-      },
-      "mouse_mode": {
-        "order": 3,
-        "text": "Mouse Interaction",
-        "type": "combo",
-        "value": "hover-drag",
-        "options": [
-          { "label": "Hover + Drag", "value": "hover-drag" },
-          { "label": "Drag Only", "value": "drag-only" },
-          { "label": "Off", "value": "off" }
+          {
+            "label": "ui_pw_color_palette_amber_ember",
+            "value": "amber-ember"
+          },
+          {
+            "label": "ui_pw_color_palette_aurora",
+            "value": "aurora"
+          },
+          {
+            "label": "ui_pw_color_palette_rose_dusk",
+            "value": "rose-dusk"
+          },
+          {
+            "label": "ui_pw_color_palette_moonlit_silver",
+            "value": "moonlit-silver"
+          }
         ]
       },
       "view_tilt": {
-        "order": 4,
-        "text": "View Tilt",
+        "order": 2,
+        "text": "ui_pw_view_tilt",
         "type": "slider",
         "min": 1,
         "max": 60,
@@ -56,8 +46,8 @@
         "value": 8
       },
       "size": {
-        "order": 5,
-        "text": "Size",
+        "order": 3,
+        "text": "ui_pw_size",
         "type": "slider",
         "min": 40,
         "max": 160,
@@ -66,26 +56,144 @@
         "value": 100
       },
       "placement": {
-        "order": 6,
-        "text": "Placement",
+        "order": 4,
+        "text": "ui_pw_placement",
         "type": "combo",
         "value": "center",
         "options": [
-          { "label": "Center", "value": "center" },
-          { "label": "Left", "value": "left" },
-          { "label": "Right", "value": "right" }
+          {
+            "label": "ui_pw_placement_center",
+            "value": "center"
+          },
+          {
+            "label": "ui_pw_placement_left",
+            "value": "left"
+          },
+          {
+            "label": "ui_pw_placement_right",
+            "value": "right"
+          }
+        ]
+      },
+      "section_motion": {
+        "order": 5,
+        "text": "ui_pw_section_motion",
+        "type": "group"
+      },
+      "flow_vitality": {
+        "order": 6,
+        "text": "ui_pw_flow_vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 40
+      },
+      "section_general": {
+        "order": 7,
+        "text": "ui_pw_section_general",
+        "type": "group"
+      },
+      "mouse_mode": {
+        "order": 8,
+        "text": "ui_pw_mouse_mode",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          {
+            "label": "ui_pw_mouse_mode_hover_drag",
+            "value": "hover-drag"
+          },
+          {
+            "label": "ui_pw_mouse_mode_drag_only",
+            "value": "drag-only"
+          },
+          {
+            "label": "ui_pw_mouse_mode_off",
+            "value": "off"
+          }
         ]
       },
       "power_mode": {
-        "order": 7,
-        "text": "Power Mode",
+        "order": 9,
+        "text": "ui_pw_power_mode",
         "type": "combo",
         "value": "balanced",
         "options": [
-          { "label": "Eco", "value": "eco" },
-          { "label": "Balanced", "value": "balanced" },
-          { "label": "High", "value": "high" }
+          {
+            "label": "ui_pw_power_mode_eco",
+            "value": "eco"
+          },
+          {
+            "label": "ui_pw_power_mode_balanced",
+            "value": "balanced"
+          },
+          {
+            "label": "ui_pw_power_mode_high",
+            "value": "high"
+          }
         ]
+      },
+      "initial_seed": {
+        "order": 10,
+        "text": "ui_pw_initial_seed",
+        "type": "textinput",
+        "value": ""
+      }
+    },
+    "localization": {
+      "zh-chs": {
+        "ui_pw_section_look": "画面",
+        "ui_pw_color_palette": "配色",
+        "ui_pw_color_palette_amber_ember": "琥珀余烬",
+        "ui_pw_color_palette_aurora": "极光",
+        "ui_pw_color_palette_rose_dusk": "暮色玫瑰",
+        "ui_pw_color_palette_moonlit_silver": "月光银",
+        "ui_pw_view_tilt": "俯视角度<br><small>越小越接近侧面</small>",
+        "ui_pw_size": "大小<br><small>100 为标准大小</small>",
+        "ui_pw_placement": "位置",
+        "ui_pw_placement_center": "居中",
+        "ui_pw_placement_left": "偏左",
+        "ui_pw_placement_right": "偏右",
+        "ui_pw_section_motion": "动态",
+        "ui_pw_flow_vitality": "速度<br><small>0 为静止</small>",
+        "ui_pw_section_general": "互动与性能",
+        "ui_pw_mouse_mode": "鼠标互动",
+        "ui_pw_mouse_mode_hover_drag": "移动与拖动",
+        "ui_pw_mouse_mode_drag_only": "仅拖动",
+        "ui_pw_mouse_mode_off": "关闭",
+        "ui_pw_power_mode": "画质与功耗",
+        "ui_pw_power_mode_eco": "省电",
+        "ui_pw_power_mode_balanced": "均衡",
+        "ui_pw_power_mode_high": "高画质",
+        "ui_pw_initial_seed": "画面种子<br><small>同一文字重现同一画面，留空则每次随机</small>"
+      },
+      "en-us": {
+        "ui_pw_section_look": "Look",
+        "ui_pw_color_palette": "Colors",
+        "ui_pw_color_palette_amber_ember": "Amber Ember",
+        "ui_pw_color_palette_aurora": "Aurora",
+        "ui_pw_color_palette_rose_dusk": "Rose Dusk",
+        "ui_pw_color_palette_moonlit_silver": "Moonlit Silver",
+        "ui_pw_view_tilt": "View Angle<br><small>Lower is closer to edge-on</small>",
+        "ui_pw_size": "Size<br><small>100 is the standard size</small>",
+        "ui_pw_placement": "Position",
+        "ui_pw_placement_center": "Center",
+        "ui_pw_placement_left": "Left",
+        "ui_pw_placement_right": "Right",
+        "ui_pw_section_motion": "Motion",
+        "ui_pw_flow_vitality": "Speed<br><small>0 is still</small>",
+        "ui_pw_section_general": "Interaction & Power",
+        "ui_pw_mouse_mode": "Mouse",
+        "ui_pw_mouse_mode_hover_drag": "Move & Drag",
+        "ui_pw_mouse_mode_drag_only": "Drag Only",
+        "ui_pw_mouse_mode_off": "Off",
+        "ui_pw_power_mode": "Quality",
+        "ui_pw_power_mode_eco": "Low Power",
+        "ui_pw_power_mode_balanced": "Balanced",
+        "ui_pw_power_mode_high": "High Quality",
+        "ui_pw_initial_seed": "Seed<br><small>The same text replays the same scene; empty is random</small>"
       }
     }
   }
