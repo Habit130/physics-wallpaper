@@ -71,7 +71,8 @@ test('the reaction runs at one pace, whatever the frame rate, within the step li
         assert.ok(Math.abs(stepsOf(frames) - 5 * REACTION.rate) <= 2, `${fps}: ${stepsOf(frames)}`);
         assert.ok(frames.every(frame => frame.steps <= MAX_STEPS));
     }
-    assert.ok(run(make({ flow_vitality: 100 }), 2, 1 / 20).every(frame => frame.steps <= MAX_STEPS));
+    const fast = stepsOf(run(make({ flow_vitality: 100 }), 2, 1 / 20));
+    assert.ok(Math.abs(fast - 2 * 2.5 * REACTION.rate) <= 2, String(fast));
 });
 
 test('speed 0 lets the sheet fill, then stands still except to heal what the pointer touched', () => {
