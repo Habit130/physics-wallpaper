@@ -18,8 +18,10 @@ Lengths are in shorter screen sides.
 
 - Ripples obey the damped wave equation h_tt = c^2 lap h - k h_t on 192, 256 or
   320 cells per shorter side, stepped 180 times a second with c = 0.26 and
-  k = 0.55. Raindrops and the pointer press volume-free dents into it. Waves
-  fade out in a margin beyond the screen instead of reflecting.
+  k = 0.55. A small viscosity removes waves of a few cells, which the grid
+  cannot carry at the right speed. Raindrops and the pointer press volume-free
+  dents into it. Waves fade out in a margin beyond the screen instead of
+  reflecting.
 - The swell is 18 sine waves with the deep-water dispersion w^2 = g k. The
   controller advances their phases, so precision holds over long runs.
 - Sunlight on the floor uses the area method known from Evan Wallace's WebGL
