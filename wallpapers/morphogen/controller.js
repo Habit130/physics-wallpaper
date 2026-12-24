@@ -62,7 +62,7 @@
     const MAX_DABS = 8;
     const WAKE_SECONDS = 2;
     // Even at speed 0 the reaction runs this long after a touch, and after a
-    // start or a new pattern or size, so a still picture is a finished one.
+    // start, a new pattern, size or screen shape, so a still picture is a finished one.
     // GROW_SECONDS is for pattern size 100; smaller ones have further to go.
     const HEAL_SECONDS = 8;
     const GROW_SECONDS = 40;
@@ -72,7 +72,7 @@
     function createController (options) {
         const entropy = (options && options.entropy) || Math.random;
         const settings = Object.assign({}, DEFAULTS);
-        let aspect = 1.6;
+        let aspect = 1.6, grownAspect = 1.6;
         let seed, random, clearPending, stepDebt, untilSprout, age, phases, dabs, last, awake, healing, climate;
 
         function reseed () {
@@ -206,7 +206,13 @@
         }
 
         function setAspect (value) {
-            if (Number.isFinite(value) && value > 0) aspect = value;
+            if (!Number.isFinite(value) || value <= 0) return;
+            aspect = value;
+            // A screen of another shape has bare parts to grow over. The
+            // pointer's and the canvas's rounding differ, hence the tolerance.
+            if (Math.abs(value / grownAspect - 1) < 0.005) return;
+            grownAspect = value;
+            healing = Math.max(healing, growth());
         }
 
         function getState () {

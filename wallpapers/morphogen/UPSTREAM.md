@@ -25,8 +25,8 @@ preview is a 1024x576 capture (Balanced, seed `turing`, speed 60, 28 s).
 - A new sprout appears every 5 to 13 seconds at the default speed. It hardly
   shows on a full sheet and brings a bare one back to life.
 - At speed 0 the reaction still runs for 40 seconds after a start or a change
-  of pattern or size (longer for sizes below 100), until the sheet is full, and
-  for 8 seconds after a touch, until it has healed.
+  of pattern, size or screen shape (longer for sizes below 100), until the sheet
+  is full, and for 8 seconds after a touch, until it has healed.
 
 ## Artistic choices
 

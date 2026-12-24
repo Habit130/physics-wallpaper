@@ -89,7 +89,7 @@ test('speed 0 lets the sheet fill, then stands still except to heal what the poi
     assert.deepEqual(healing.at(-1).climate.time, 0);
 });
 
-test('a new pattern or size gets time to grow, even at speed 0', () => {
+test('a new pattern, size or screen shape gets time to grow, even at speed 0', () => {
     for (const change of [{ growth_pattern: 'spots' }, { pattern_size: 180 }, { pattern_size: 50 }]) {
         const c = make({ flow_vitality: 0 });
         run(c, GROW_SECONDS + 1);
@@ -101,6 +101,14 @@ test('a new pattern or size gets time to grow, even at speed 0', () => {
         c.applyUserProperties(wrap({ color_palette: 'ink', relief: 20 }));
         assert.equal(stepsOf(run(c, 5)), 0);
     }
+    const turned = make({ flow_vitality: 0 });
+    run(turned, GROW_SECONDS + 1);
+    for (let i = 0; i < 60; i++) {
+        turned.setAspect(i % 2 ? 1.6 : 1.602);
+        assert.equal(turned.step(1 / 60).steps, 0, 'rounding is no new shape');
+    }
+    turned.setAspect(0.6);
+    assert.ok(Math.abs(stepsOf(run(turned, 200)) - GROW_SECONDS * REACTION.rate) <= 10);
     const small = make({ flow_vitality: 0, pattern_size: 50 });
     assert.ok(Math.abs(stepsOf(run(small, 200)) - 2 * GROW_SECONDS * REACTION.rate) <= 10);
 });
