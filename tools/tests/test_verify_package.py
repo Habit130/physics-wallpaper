@@ -723,7 +723,15 @@ class TaxonomyAndSharedSyncTest(unittest.TestCase):
         self.assertIn("docs/taxonomy.md order", swapped("power_mode", "initial_seed"))
         self.assertIn("to open with", swapped("section_look", "color_palette"))
         self.assertIn('"flow_vitality" first', swapped("flow_vitality", "dye_source"))
+        self.assertIn("docs/taxonomy.md order", swapped("color_palette", "dye_source"))
         self.assertIn("exactly the headings", self._taxonomy_problems([k for k in order if k != "section_motion"]))
+
+    def test_taxonomy_places_every_key(self):
+        manifest = self._valid_taxonomy_manifest()
+        manifest["general"]["properties"]["made_up"] = {"type": "bool", "value": False}
+        problems = []
+        self.verify_package.check_taxonomy_properties(manifest, problems)
+        self.assertTrue(any('"made_up" has no place' in p for p in problems), problems)
 
     def test_a_heading_takes_no_value_and_needs_words(self):
         manifest = self._valid_taxonomy_manifest()

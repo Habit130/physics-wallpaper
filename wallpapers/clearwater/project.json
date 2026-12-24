@@ -1,0 +1,200 @@
+{
+  "title": "Clearwater",
+  "type": "web",
+  "file": "index.html",
+  "description": "阳光照进一池清水。水波把光聚成游动的光网，落在瓷砖、细沙或卵石上。移动鼠标可以划水，点击会溅起一圈涟漪。完全离线运行。",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "section_look": {
+        "order": 0,
+        "text": "ui_pw_section_look",
+        "type": "group"
+      },
+      "color_palette": {
+        "order": 1,
+        "text": "ui_pw_color_palette",
+        "type": "combo",
+        "value": "lagoon",
+        "options": [
+          {
+            "label": "ui_pw_color_palette_lagoon",
+            "value": "lagoon"
+          },
+          {
+            "label": "ui_pw_color_palette_emerald",
+            "value": "emerald"
+          },
+          {
+            "label": "ui_pw_color_palette_sunset",
+            "value": "sunset"
+          },
+          {
+            "label": "ui_pw_color_palette_moonlit_silver",
+            "value": "moonlit-silver"
+          }
+        ]
+      },
+      "pool_floor": {
+        "order": 2,
+        "text": "ui_pw_pool_floor",
+        "type": "combo",
+        "value": "tiles",
+        "options": [
+          {
+            "label": "ui_pw_pool_floor_tiles",
+            "value": "tiles"
+          },
+          {
+            "label": "ui_pw_pool_floor_sand",
+            "value": "sand"
+          },
+          {
+            "label": "ui_pw_pool_floor_pebbles",
+            "value": "pebbles"
+          }
+        ]
+      },
+      "water_depth": {
+        "order": 3,
+        "text": "ui_pw_water_depth",
+        "type": "slider",
+        "min": 10,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 45
+      },
+      "section_motion": {
+        "order": 4,
+        "text": "ui_pw_section_motion",
+        "type": "group"
+      },
+      "flow_vitality": {
+        "order": 5,
+        "text": "ui_pw_flow_vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 40
+      },
+      "rainfall": {
+        "order": 6,
+        "text": "ui_pw_rainfall",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 10
+      },
+      "section_general": {
+        "order": 7,
+        "text": "ui_pw_section_general",
+        "type": "group"
+      },
+      "mouse_mode": {
+        "order": 8,
+        "text": "ui_pw_mouse_mode",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          {
+            "label": "ui_pw_mouse_mode_hover_drag",
+            "value": "hover-drag"
+          },
+          {
+            "label": "ui_pw_mouse_mode_drag_only",
+            "value": "drag-only"
+          },
+          {
+            "label": "ui_pw_mouse_mode_off",
+            "value": "off"
+          }
+        ]
+      },
+      "power_mode": {
+        "order": 9,
+        "text": "ui_pw_power_mode",
+        "type": "combo",
+        "value": "balanced",
+        "options": [
+          {
+            "label": "ui_pw_power_mode_eco",
+            "value": "eco"
+          },
+          {
+            "label": "ui_pw_power_mode_balanced",
+            "value": "balanced"
+          },
+          {
+            "label": "ui_pw_power_mode_high",
+            "value": "high"
+          }
+        ]
+      },
+      "initial_seed": {
+        "order": 10,
+        "text": "ui_pw_initial_seed",
+        "type": "textinput",
+        "value": ""
+      }
+    },
+    "localization": {
+      "zh-chs": {
+        "ui_pw_section_look": "画面",
+        "ui_pw_color_palette": "配色",
+        "ui_pw_color_palette_lagoon": "泻湖",
+        "ui_pw_color_palette_emerald": "翠潭",
+        "ui_pw_color_palette_sunset": "落日",
+        "ui_pw_color_palette_moonlit_silver": "月光银",
+        "ui_pw_pool_floor": "水底",
+        "ui_pw_pool_floor_tiles": "瓷砖",
+        "ui_pw_pool_floor_sand": "细沙",
+        "ui_pw_pool_floor_pebbles": "卵石",
+        "ui_pw_water_depth": "水深<br><small>越深水色越浓、光网越密</small>",
+        "ui_pw_section_motion": "动态",
+        "ui_pw_flow_vitality": "速度<br><small>0 为静止</small>",
+        "ui_pw_rainfall": "雨势<br><small>0 为不下雨</small>",
+        "ui_pw_section_general": "互动与性能",
+        "ui_pw_mouse_mode": "鼠标互动",
+        "ui_pw_mouse_mode_hover_drag": "移动与拖动",
+        "ui_pw_mouse_mode_drag_only": "仅拖动",
+        "ui_pw_mouse_mode_off": "关闭",
+        "ui_pw_power_mode": "画质与功耗",
+        "ui_pw_power_mode_eco": "省电",
+        "ui_pw_power_mode_balanced": "均衡",
+        "ui_pw_power_mode_high": "高画质",
+        "ui_pw_initial_seed": "画面种子<br><small>同一文字重现同一画面，留空则每次随机</small>"
+      },
+      "en-us": {
+        "ui_pw_section_look": "Look",
+        "ui_pw_color_palette": "Colors",
+        "ui_pw_color_palette_lagoon": "Lagoon",
+        "ui_pw_color_palette_emerald": "Emerald Pool",
+        "ui_pw_color_palette_sunset": "Sunset",
+        "ui_pw_color_palette_moonlit_silver": "Moonlit Silver",
+        "ui_pw_pool_floor": "Floor",
+        "ui_pw_pool_floor_tiles": "Tiles",
+        "ui_pw_pool_floor_sand": "Sand",
+        "ui_pw_pool_floor_pebbles": "Pebbles",
+        "ui_pw_water_depth": "Depth<br><small>Deeper is more tinted, with a denser web of light</small>",
+        "ui_pw_section_motion": "Motion",
+        "ui_pw_flow_vitality": "Speed<br><small>0 is still</small>",
+        "ui_pw_rainfall": "Rain<br><small>0 is no rain</small>",
+        "ui_pw_section_general": "Interaction & Power",
+        "ui_pw_mouse_mode": "Mouse",
+        "ui_pw_mouse_mode_hover_drag": "Move & Drag",
+        "ui_pw_mouse_mode_drag_only": "Drag Only",
+        "ui_pw_mouse_mode_off": "Off",
+        "ui_pw_power_mode": "Quality",
+        "ui_pw_power_mode_eco": "Low Power",
+        "ui_pw_power_mode_balanced": "Balanced",
+        "ui_pw_power_mode_high": "High Quality",
+        "ui_pw_initial_seed": "Seed<br><small>The same text replays the same scene; empty is random</small>"
+      }
+    }
+  }
+}
