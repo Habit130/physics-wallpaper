@@ -89,7 +89,11 @@
                     before[a + 2] + (p[a + 2] - before[a + 2]) * k,
                     (frame.time * (9 + 3 * beat[i]) + 6.283 * beat[i]) % 6.283185, v[a], v[a + 1], v[a + 2], 0.33);
             }
-            if (falcon) put(count, falcon.x, falcon.y, falcon.z, (frame.time * 5) % 6.283185, falcon.vx, falcon.vy, falcon.vz, 1.1);
+            if (falcon) {
+                const [x, y, z] = falcon.before;
+                put(count, x + (falcon.x - x) * k, y + (falcon.y - y) * k, z + (falcon.z - z) * k,
+                    (frame.time * 5) % 6.283185, falcon.vx, falcon.vy, falcon.vz, 1.1);
+            }
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, rows, gl.RGBA, gl.FLOAT, data);
             return count + (falcon ? 1 : 0);
         }

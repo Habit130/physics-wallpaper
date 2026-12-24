@@ -23,7 +23,7 @@ Lengths are metres; the screen is 100 m tall at the flock's mean distance.
 - The flock steps 30 times a second on the CPU and the picture moves smoothly
   between two steps. Neighbours are found on a 1.6 m grid and refreshed every
   sixth step. One unit of flock size is 60 birds.
-- A falcon crosses the flock about every 40 seconds at the default speed. Birds
+- A falcon crosses the flock about every 45 seconds at the default speed. Birds
   within 15 m flee and hold their place in the flock less firmly. The pointer
   does the same along the whole line of sight.
 

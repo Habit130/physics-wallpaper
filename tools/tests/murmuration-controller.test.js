@@ -58,12 +58,16 @@ test('a bird minds its nearest neighbours', () => {
 test('the flock stays in the sky, on the screen and within flying speed', () => {
     for (const [aspect, values] of [[1.6, {}], [1.6, { cohesion: 0, flock_size: 30 }], [2.4, { cohesion: 100 }], [0.5, {}]]) {
         const c = make(values, aspect);
-        for (let i = 0; i < 30; i++) {
-            const { flock } = run(c, 3), birds = seen(flock);
+        let quiet = 9;
+        for (let i = 0; i < 90; i++) {
+            const { flock } = run(c, 1);
+            quiet = c.getState().falcon ? 0 : quiet + 1;
+            if (i % 3) continue;
+            const birds = seen(flock);
             const inside = birds.filter(({ x, y }) => Math.abs(x) < VIEW * aspect / 2 && y > 0.2 * VIEW && y < VIEW);
-            // A falcon may drive some over the edge for a moment.
-            const least = c.getState().falcon ? 0.5 : 0.8;
-            assert.ok(inside.length > least * birds.length, `aspect ${aspect}, ${3 * i} s: ${inside.length} of ${birds.length}`);
+            // A falcon may drive many over the edge; they need some seconds to return.
+            const least = quiet > 6 ? 0.8 : 0.15;
+            assert.ok(inside.length > least * birds.length, `aspect ${aspect}, ${i} s: ${inside.length} of ${birds.length}`);
             const v = flock.velocities;
             const speeds = birds.map((_, k) => Math.hypot(v[3 * k], v[3 * k + 1], v[3 * k + 2]));
             assert.ok(Math.min(...speeds) > SLOWEST - 0.01 && Math.max(...speeds) < FASTEST + 0.01);
@@ -120,6 +124,61 @@ test('a falcon comes now and then, scatters the flock and leaves it to close up 
     const before = spread(seen(calm.step(0).flock).map(b => b.y));
     while (calm.getState().falcon) widest = Math.max(widest, spread(seen(run(calm, 0.25).flock).map(b => b.y)));
     assert.ok(widest > 1.2 * before, `${before} -> ${widest}`);
+});
+
+test('a falcon comes and goes only out of sight, on every shape of screen', () => {
+    for (const aspect of [0.5, 1.6, 2.4, 3.5]) {
+        const c = make({}, aspect);
+        let visits = 0, last = null;
+        for (let i = 0; i < 200 / STEP; i++) {
+            c.step(STEP);
+            const { falcon } = c.getState();
+            if (!!falcon !== !!last) {
+                const { x, y, z } = falcon || last, near = EYE / (EYE - z);
+                assert.ok(Math.abs(x) * near > VIEW * aspect / 2 + 2 || MIDDLE + (y - MIDDLE) * near > VIEW + 2,
+                    `aspect ${aspect}: ${falcon ? 'comes' : 'goes'} at ${x}, ${y}`);
+                if (falcon) visits++;
+            } else if (falcon) assert.deepEqual(falcon.before, [last.x, last.y, last.z]);
+            last = falcon;
+        }
+        assert.ok(visits >= 2, `aspect ${aspect}: ${visits}`);
+    }
+});
+
+test('a click scatters alike in every mouse mode that allows it, through press and release', () => {
+    const left = mode => {
+        const c = make({ flock_size: 30, cohesion: 100, mouse_mode: mode });
+        run(c, 5);
+        const birds = seen(c.step(0).flock), x = mean(birds.map(b => b.x)), y = mean(birds.map(b => b.y));
+        const at = { x: x / (1.6 * VIEW) + 0.5, y: y / VIEW };
+        c.click(at.x, at.y);
+        for (let i = 0; i < 3; i++) {
+            c.pointer(Object.assign({ down: true }, at), 1.6);
+            c.step(STEP);
+        }
+        c.pointer(Object.assign({ down: false }, at), 1.6);
+        const { flock } = run(c, 0.7);
+        return seen(flock).filter(b => Math.hypot(b.x - x, b.y - y) < 5).length;
+    };
+    const off = left('off');
+    assert.ok(off > 40, String(off));
+    for (const mode of ['hover-drag', 'drag-only']) assert.ok(left(mode) < 0.1 * off, `${mode}: ${left(mode)} of ${off}`);
+});
+
+test('the first pictures fit the screen even when its shape is learnt late', () => {
+    for (const seed of ['a', 'b', 'c', 'd']) {
+        const c = createController({ entropy: () => 0.25 });
+        c.applyUserProperties(wrap({ initial_seed: seed, flock_size: 10 }));
+        c.step(STEP);
+        c.setAspect(0.5);
+        const birds = seen(c.step(STEP).flock);
+        const inside = birds.filter(b => Math.abs(b.x) < VIEW / 4).length / birds.length;
+        assert.ok(inside > 0.8, `${seed}: ${inside}`);
+        const { flock } = c.step(0), x = flock.positions[0];
+        c.setAspect(1.6);
+        c.step(0);
+        assert.equal(flock.positions[0], x, 'later changes are flown, not jumped');
+    }
 });
 
 test('the pointer clears the birds it covers, at any depth, and they come back', () => {

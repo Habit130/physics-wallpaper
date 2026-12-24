@@ -165,7 +165,7 @@ Fluid Drift (it has no `?debug=1` and no panel):
 ### Murmuration browser checks
 
 1. Run `python3 -m http.server 8008 --bind 127.0.0.1 -d wallpapers/murmuration` and visit `http://127.0.0.1:8008/`. Resizes, Power Mode, host FPS, pause and simulated context loss behave as in the checks above, with no console errors or external requests. The flock flies on through all of them.
-2. Pass: the flock stretches, folds and gathers without a repeat, and stays in the sky. Birds move smoothly at 30 and 60 FPS. A larger bird crosses about every 40 seconds, and the birds it scatters close up again.
+2. Pass: the flock stretches, folds and gathers without a repeat, and stays in the sky. Birds move smoothly at 30 and 60 FPS. A larger bird crosses about every 45 seconds and leaves the screen in flight, and the birds it scatters close up again.
 3. Hover, drag and click on the flock: a hole opens at the pointer and closes once it rests or leaves. At `flow_vitality` 0 everything stands still, the pointer included, but a new `cohesion`, `flock_size` or window shape still shows.
 4. Try each `landscape` and `color_palette`, `flock_size` 10 and 100, and `cohesion` 0 and 100. Over the lake and the reeds the water mirrors the flock.
 

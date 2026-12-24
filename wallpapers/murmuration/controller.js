@@ -45,15 +45,15 @@
     const MAX_DT = 1 / 20;
     const MAX_STEPS = 6;
     const WAKE_SECONDS = 2;
-    const HUNT_SECONDS = 9;    // one pass of the falcon
-    const REST_SECONDS = 38;   // and the mean calm between two
+    const CHASE_SECONDS = 14;  // after which a falcon gives up reaching the flock
+    const REST_SECONDS = 38;   // the mean calm between two falcons
     const WARM_STEPS = 45;     // flown before a new flock is shown
 
     function createController (options) {
         const entropy = (options && options.entropy) || Math.random;
         const settings = Object.assign({}, DEFAULTS);
         let aspect = 1.6, flownAspect = 1.6;
-        let seed, random, flock, stale, clearPending, debt, time, phases, scare, resting, awake, falcon, untilHunt;
+        let seed, random, flock, stale, unseen, clearPending, debt, time, phases, scare, resting, awake, falcon, untilHunt;
 
         function reseed () {
             seed = settings.initial_seed || String(entropy());
@@ -106,20 +106,26 @@
             return path;
         }
 
+        // A falcon flies in from the side, through the middle of the flock and
+        // on, and is gone only once it is out of sight.
         function hunt () {
             untilHunt -= air.STEP;
             if (!falcon && untilHunt <= 0) {
                 const side = random() < 0.5 ? -1 : 1;
-                falcon = { x: side * (half() + 20), y: air.HIGH + 8, z: 10, vx: -side * 20, vy: 0, vz: 0, left: HUNT_SECONDS };
+                falcon = { x: side * (half() + 20), y: air.HIGH + 8, z: 10, vx: -side * 20, vy: 0, vz: 0, age: 0, leaving: false };
             }
             if (!falcon) return;
-            falcon.left -= air.STEP;
-            const leaving = falcon.left < HUNT_SECONDS - 5.5;
-            const aim = leaving ? [falcon.vx > 0 ? half() + 90 : -half() - 90, air.HIGH + 25, 20] : flock.centre();
+            falcon.age += air.STEP;
+            falcon.before = [falcon.x, falcon.y, falcon.z];
+            const middle = flock.centre();
+            if (Math.hypot(middle[0] - falcon.x, middle[1] - falcon.y, middle[2] - falcon.z) < 6 || falcon.age > CHASE_SECONDS)
+                falcon.leaving = true;
+            const aim = falcon.leaving ? [falcon.vx > 0 ? half() + 90 : -half() - 90, air.HIGH + 25, 20] : middle;
             const to = [aim[0] - falcon.x, aim[1] - falcon.y, aim[2] - falcon.z], d = Math.hypot(...to) + 1e-3;
             ['vx', 'vy', 'vz'].forEach((k, i) => { falcon[k] += (24 * to[i] / d - falcon[k]) * 1.6 * air.STEP; });
             falcon.x += falcon.vx * air.STEP; falcon.y += falcon.vy * air.STEP; falcon.z += falcon.vz * air.STEP;
-            if (falcon.left <= 0) {
+            const near = air.EYE / (air.EYE - falcon.z);
+            if (falcon.leaving && (Math.abs(falcon.x) * near > half() + 4 || (falcon.y - air.MIDDLE) * near > air.MIDDLE + 4)) {
                 falcon = null;
                 untilHunt = REST_SECONDS * (0.6 + 0.8 * random());
             }
@@ -163,7 +169,11 @@
         }
 
         function step (dt) {
-            if (!flock || (stale && settings.flow_vitality === 0)) gather();
+            // The page learns the screen's shape with its first picture, so a flock
+            // set for another shape is set again right after it.
+            const first = !flock;
+            if (first || (stale && (unseen || settings.flow_vitality === 0))) gather();
+            unseen = first;
             stale = false;
             if (flock.count !== settings.flock_size * BIRDS) flock.setCount(settings.flock_size * BIRDS, layPath());
             awake = Math.max(0, awake - dt);
@@ -191,24 +201,31 @@
         }
 
         // The pointer is a falcon at every depth, so it scares what it covers.
-        function frighten (x, y, seconds) {
-            scare = { x: (x - 0.5) * 2 * half(), y: y * air.VIEW, sight: true, left: seconds };
+        function frighten (x, y, seconds, clicked) {
+            scare = { clicked, x: (x - 0.5) * 2 * half(), y: y * air.VIEW, sight: true, left: seconds };
             if (settings.flow_vitality > 0) awake = WAKE_SECONDS;
         }
 
         function pointer (sample, viewAspect) {
             if (viewAspect) setAspect(viewAspect);
-            if (!sample || lifecycle.effectivePaused() || settings.mouse_mode === 'off') { scare = resting = null; return; }
-            if (!sample.down && settings.mouse_mode !== 'hover-drag') { scare = resting = null; return; }
+            const heeded = sample && !lifecycle.effectivePaused() && settings.mouse_mode !== 'off'
+                && (sample.down || settings.mouse_mode === 'hover-drag');
+            // A click's scare runs its time, also after the button is let go.
+            const lasting = scare && scare.clicked ? scare.left : 0;
+            if (!heeded) {
+                if (!lasting) scare = null;
+                resting = null;
+                return;
+            }
             // A pointer that rests frightens only for a moment.
             if (resting && resting.x === sample.x && resting.y === sample.y) return;
             resting = { x: sample.x, y: sample.y };
-            frighten(sample.x, sample.y, 0.6);
+            frighten(sample.x, sample.y, Math.max(0.6, lasting), lasting > 0);
         }
 
         function click (x, y) {
             if (settings.mouse_mode === 'off' || lifecycle.effectivePaused()) return false;
-            frighten(x, y, 1.2);
+            frighten(x, y, 1.2, true);
             return true;
         }
 
