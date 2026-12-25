@@ -8,13 +8,15 @@
 
 | 层级 | 回答的问题 | 现有实现 | 常见扩展方向 |
 | --- | --- | --- | --- |
-| **1. 介质（Medium）** | 画面中的“物质”是什么、是否守恒？ | • **开放耗散染料**：连续单渐变（density + hue），自然衰减（`DENSITY_DISSIPATION: 0.12`，半衰期约 5.8 s），需持续注入<br>• **无染料速度场**：直接显示求解后的物理量，无颜料输运<br>• **守恒相分离颜料**：双色不混溶、不衰减、不混灰，靠质量反馈调节总量，无需常规注入 | 粒子/尘埃、烟雾/温度浮力场、反应扩散纹样 |
+| **1. 介质（Medium）** | 画面中的“物质”是什么、是否守恒？ | • **开放耗散染料**：连续单渐变（density + hue），自然衰减（`DENSITY_DISSIPATION: 0.12`，半衰期约 5.8 s），需持续注入<br>• **无染料速度场**：直接显示求解后的物理量，无颜料输运<br>• **守恒相分离颜料**：双色不混溶、不衰减、不混灰，靠质量反馈调节总量，无需常规注入<br>• **边界等离子体**：密度与涡量沿磁力线展开成三维发光丝状体 | 粒子/尘埃、烟雾/温度浮力场、反应扩散纹样 |
 | **2. 染料注入（Dye Source）**<br>原生动力 A | 物质以何种节奏与形状进入？ | • **柔和随机滴墨**（`soft-drops`）：稀疏、宽而柔、渐入，**不带动量**<br>• **闪电事件注入**（`lightning`）：间歇/点击触发，沿分支路径**耦合染料、动量冲击与瞬时闪光**；自动触发频率由 `lightning_frequency` 独立控制，不随 `flow_vitality` 变化<br>• **仅鼠标注入**（`pointer-only`）：无自动注入，仅响应指针<br>• **无常规注入**：守恒介质（如 `Fluid Drift`） | 边缘渗入、雨滴涟漪、周期性圆环、中心涌泉 |
 | **3. 速度扰动（Forcing）**<br>原生动力 B | 流体整体如何被推动？ | • **结构化解析流场**：涡旋、剪切、环流、双环流、多节点模态等，宏观结构清晰，支持定时轮换与交叉淡入<br>• **随机傅里叶强迫**：多模态 + OU 随机过程，无固定宏观图案，各向同性撕扯<br>• **事件脉冲扰动**：由闪电等瞬间事件带入的局部速度冲击 | 慢速随机漫游、热对流浮力、阵风/潮汐脉冲、无背景扰动 |
 | **4. 动力学体制（Regime）** | 流体本身有多“稠”、多“急”？ | • **平静阻尼态**：强线性阻尼（`VELOCITY_DISSIPATION: 0.5`）、强迫 `30`、`CURL: 8`<br>• **周期受迫湍流**：频域投影、黏性扩散与线性阻尼，直接显示场量<br>• **强迫耗散湍流态**：低线性阻尼（`0.12`）、强迫 `900`、显式粘性 `1.5`、MacCormack 平流、1.5× 压力迭代 | 粘稠油墨态、超低阻尼惯性态 |
 | **5. 表现与运行（横切层）** | 如何着色、交互与控制能效？ | `color_palette`、渲染器（`Silk Dye` / `Marbling Display`）、`initial_seed`、`flow_vitality`、`mouse_mode`、`power_mode` | 新着色器、新调色板（不作为分类依据） |
 
 > **关键区分**：扰动“形状”是否随机（第 3 层）与流体是否高速强撕扯（第 4 层）是两个独立维度；闪电（第 2 层 + 第 3 层局部脉冲）本质上是事件型注入源，而非流场预设。
+
+`Separatrix` 求解等离子体的漂移约化流体方程，介质与体制均独立成包：密度由芯部补给、沿开放磁力线流失，曲率驱动交换湍流，因此不设 `dye_source` 与 `flow_pattern`；`viewpoint`、`confinement`、`heating` 为其专属参数。
 
 **非流体壁纸**（目前为 `Clearwater`、`Morphogen`、`Murmuration`、`Thunderhead` 与 `Event Horizon`）不求解流体方程，第 2–4 层不适用，只按第 1 层“介质”（水面波与折射光、反应扩散、鸟群、体积云、弯曲时空中的光）与第 5 层归类，每种介质各自成包。它们沿用全部横切控件的键名与语义，其中 `flow_vitality` 控制场景自身的时间流速（0 为静止）；`time_of_day`、`lightning_frequency`、`view_tilt`、`size`、`placement`、`pool_floor`、`water_depth`、`rainfall`、`pattern_size`、`relief`、`growth_pattern`、`landscape`、`flock_size`、`cohesion` 属于专属参数，按第 5 节归入所属分组。
 
@@ -48,6 +50,7 @@
 | `wallpapers/clearwater` | Clearwater | 水面波与折射光（波动方程高度场） | 不适用 | 无（`rainfall` 调节雨滴频率） | 无，固定涌浪叠加雨滴与鼠标涟漪 | 8 |
 | `wallpapers/morphogen` | Morphogen | 反应扩散（Gray–Scott 双组分） | 不适用 | 无，自动萌发新的生长点 | 无（`growth_pattern` 选择纹样类型） | 8 |
 | `wallpapers/murmuration` | Murmuration | 鸟群（七邻居集群模型） | 不适用 | 无，猎鹰定时闯入 | 无（`cohesion` 控制聚散） | 8 |
+| `wallpapers/separatrix` | Separatrix | 边界等离子体（漂移约化双场模型） | 曲率驱动的交换湍流，可切换 L 模与 H 模 | 无（`heating` 调节芯部补给） | 无，曲率驱动加剪切流 | 8 |
 | `wallpapers/thunderhead` | Thunderhead | 体积云（非流体，光线步进） | 不适用 | 无（`lightning_frequency` 独立调节自动闪电频率） | 无，由种子决定云胞生命周期 | 7 |
 | `wallpapers/event-horizon` | Event Horizon | 弯曲时空中的光（非流体，测地线查表） | 不适用 | 无 | 无，盘面按轨道速度剪切 | 8 |
 | `wallpapers/fluid-baseline` | Fluid Baseline | 冻结的 Stage 1 上游基线 | 上游默认 | 不参与分类扩展 | 不参与分类扩展 | 0 |

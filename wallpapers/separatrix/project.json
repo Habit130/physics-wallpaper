@@ -1,0 +1,204 @@
+{
+  "title": "Separatrix",
+  "type": "web",
+  "file": "index.html",
+  "description": "托卡马克边界等离子体的实时仿真：湍流在分离面上翻卷，甩出一根根沿磁力线缠绕的发光丝状体，落向偏滤器。可从真空室内观看，也可看极向剖面。点击会射出一团等离子体。完全离线运行。",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "section_look": {
+        "order": 0,
+        "text": "ui_pw_section_look",
+        "type": "group"
+      },
+      "color_palette": {
+        "order": 1,
+        "text": "ui_pw_color_palette",
+        "type": "combo",
+        "value": "deuterium",
+        "options": [
+          {
+            "label": "ui_pw_color_palette_deuterium",
+            "value": "deuterium"
+          },
+          {
+            "label": "ui_pw_color_palette_lithium",
+            "value": "lithium"
+          },
+          {
+            "label": "ui_pw_color_palette_helium",
+            "value": "helium"
+          },
+          {
+            "label": "ui_pw_color_palette_thermal",
+            "value": "thermal"
+          }
+        ]
+      },
+      "viewpoint": {
+        "order": 2,
+        "text": "ui_pw_viewpoint",
+        "type": "combo",
+        "value": "inside",
+        "options": [
+          {
+            "label": "ui_pw_viewpoint_inside",
+            "value": "inside"
+          },
+          {
+            "label": "ui_pw_viewpoint_section",
+            "value": "section"
+          }
+        ]
+      },
+      "section_motion": {
+        "order": 3,
+        "text": "ui_pw_section_motion",
+        "type": "group"
+      },
+      "flow_vitality": {
+        "order": 4,
+        "text": "ui_pw_flow_vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 40
+      },
+      "confinement": {
+        "order": 5,
+        "text": "ui_pw_confinement",
+        "type": "combo",
+        "value": "l-mode",
+        "options": [
+          {
+            "label": "ui_pw_confinement_l_mode",
+            "value": "l-mode"
+          },
+          {
+            "label": "ui_pw_confinement_h_mode",
+            "value": "h-mode"
+          }
+        ]
+      },
+      "heating": {
+        "order": 6,
+        "text": "ui_pw_heating",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 50
+      },
+      "section_general": {
+        "order": 7,
+        "text": "ui_pw_section_general",
+        "type": "group"
+      },
+      "mouse_mode": {
+        "order": 8,
+        "text": "ui_pw_mouse_mode",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          {
+            "label": "ui_pw_mouse_mode_hover_drag",
+            "value": "hover-drag"
+          },
+          {
+            "label": "ui_pw_mouse_mode_drag_only",
+            "value": "drag-only"
+          },
+          {
+            "label": "ui_pw_mouse_mode_off",
+            "value": "off"
+          }
+        ]
+      },
+      "power_mode": {
+        "order": 9,
+        "text": "ui_pw_power_mode",
+        "type": "combo",
+        "value": "balanced",
+        "options": [
+          {
+            "label": "ui_pw_power_mode_eco",
+            "value": "eco"
+          },
+          {
+            "label": "ui_pw_power_mode_balanced",
+            "value": "balanced"
+          },
+          {
+            "label": "ui_pw_power_mode_high",
+            "value": "high"
+          }
+        ]
+      },
+      "initial_seed": {
+        "order": 10,
+        "text": "ui_pw_initial_seed",
+        "type": "textinput",
+        "value": ""
+      }
+    },
+    "localization": {
+      "zh-chs": {
+        "ui_pw_section_look": "画面",
+        "ui_pw_color_palette": "配色",
+        "ui_pw_color_palette_deuterium": "氘粉",
+        "ui_pw_color_palette_lithium": "锂绿",
+        "ui_pw_color_palette_helium": "氦金",
+        "ui_pw_color_palette_thermal": "热像",
+        "ui_pw_viewpoint": "视角",
+        "ui_pw_viewpoint_inside": "真空室内",
+        "ui_pw_viewpoint_section": "极向剖面",
+        "ui_pw_section_motion": "动态",
+        "ui_pw_flow_vitality": "速度<br><small>0 为静止</small>",
+        "ui_pw_confinement": "约束模式",
+        "ui_pw_confinement_l_mode": "L 模持续湍动",
+        "ui_pw_confinement_h_mode": "H 模间歇爆发",
+        "ui_pw_heating": "加热功率<br><small>越大湍流越剧烈</small>",
+        "ui_pw_section_general": "互动与性能",
+        "ui_pw_mouse_mode": "鼠标互动",
+        "ui_pw_mouse_mode_hover_drag": "移动与拖动",
+        "ui_pw_mouse_mode_drag_only": "仅拖动",
+        "ui_pw_mouse_mode_off": "关闭",
+        "ui_pw_power_mode": "画质与功耗",
+        "ui_pw_power_mode_eco": "省电",
+        "ui_pw_power_mode_balanced": "均衡",
+        "ui_pw_power_mode_high": "高画质",
+        "ui_pw_initial_seed": "画面种子<br><small>同一文字重现同一画面，留空则每次随机</small>"
+      },
+      "en-us": {
+        "ui_pw_section_look": "Look",
+        "ui_pw_color_palette": "Colors",
+        "ui_pw_color_palette_deuterium": "Deuterium Pink",
+        "ui_pw_color_palette_lithium": "Lithium Green",
+        "ui_pw_color_palette_helium": "Helium Gold",
+        "ui_pw_color_palette_thermal": "Thermal Camera",
+        "ui_pw_viewpoint": "View",
+        "ui_pw_viewpoint_inside": "Inside the Vessel",
+        "ui_pw_viewpoint_section": "Cross-Section",
+        "ui_pw_section_motion": "Motion",
+        "ui_pw_flow_vitality": "Speed<br><small>0 is still</small>",
+        "ui_pw_confinement": "Confinement",
+        "ui_pw_confinement_l_mode": "L-mode Turbulence",
+        "ui_pw_confinement_h_mode": "H-mode Bursts",
+        "ui_pw_heating": "Heating<br><small>More makes the turbulence stronger</small>",
+        "ui_pw_section_general": "Interaction & Power",
+        "ui_pw_mouse_mode": "Mouse",
+        "ui_pw_mouse_mode_hover_drag": "Move & Drag",
+        "ui_pw_mouse_mode_drag_only": "Drag Only",
+        "ui_pw_mouse_mode_off": "Off",
+        "ui_pw_power_mode": "Quality",
+        "ui_pw_power_mode_eco": "Low Power",
+        "ui_pw_power_mode_balanced": "Balanced",
+        "ui_pw_power_mode_high": "High Quality",
+        "ui_pw_initial_seed": "Seed<br><small>The same text replays the same scene; empty is random</small>"
+      }
+    }
+  }
+}
