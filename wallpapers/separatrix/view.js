@@ -52,8 +52,8 @@
     // straight at one poloidal cut. `half` is the picture's half height: a slope or a length.
     function camera (viewpoint, aspect) {
         if (viewpoint === 'section') {
-            const half = Math.max(0.43, 0.36 / aspect);
-            return { section: true, half, centre: [1.02, -0.125], aspect };
+            const half = Math.max(0.58, 0.36 / aspect);
+            return { section: true, half, centre: [1.02, -0.054], aspect };
         }
         const half = Math.max(0.53, 0.48 / aspect);
         const c = Math.cos(TURN), s = Math.sin(TURN), k = Math.hypot(1, DIP);

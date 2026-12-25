@@ -21,7 +21,11 @@ const settle = c => { while (c.getState().warm > 0) c.step(1 / 30); return c; };
 const run = (c, seconds, dt = 1 / 60) => Array.from({ length: Math.round(seconds / dt) }, () => c.step(dt));
 const stepsOf = frames => frames.reduce((sum, frame) => sum + frame.steps, 0);
 // Screen points on the outer edge of the plasma, in each view.
-const ON_EDGE = { inside: { x: 0.72, y: 0.5 }, section: { x: 0.667, y: 0.67 } };
+const cut = view.camera('section', 1.6);
+const ON_EDGE = {
+    inside: { x: 0.72, y: 0.5 },
+    section: { x: 0.5 + (plasma.outer[0] - cut.centre[0]) / (2 * cut.half * 1.6), y: 0.5 + (0.02 - cut.centre[1]) / (2 * cut.half) },
+};
 
 test('the manifest declares the eight Separatrix controls in taxonomy order', () => {
     assert.deepEqual(Object.keys(properties), [
@@ -91,6 +95,14 @@ test('the wall encloses the separatrix and catches both divertor legs', () => {
     }, false);
     for (const point of [plasma.outer, plasma.inner, plasma.top, plasma.xPoint]) assert.ok(inside(...point), point.join());
     assert.ok(!inside(0.70, 0) && !inside(1.32, 0) && !inside(1, 0.5) && !inside(1, -0.62));
+});
+
+test('the cross-section shows the whole vessel on every shape of screen', () => {
+    for (const aspect of [0.45, 0.75, 1, 1.6, 2.4, 3.5]) {
+        const { half, centre } = view.camera('section', aspect);
+        for (const [x, y] of view.WALL)
+            assert.ok(Math.abs(x - centre[0]) < half * aspect && Math.abs(y - centre[1]) < half, `aspect ${aspect}: ${x}, ${y}`);
+    }
 });
 
 test('the imposed flow leaves the time step a margin', () => {

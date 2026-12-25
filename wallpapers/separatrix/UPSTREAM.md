@@ -42,7 +42,7 @@ about 1% of its equation. Diffusion rises with the local speed, which keeps the
 fixed step stable, and a plane whose potential runs away is started again.
 
 At the default settings the relative density fluctuation in the scrape-off layer
-is about 0.5 and its skewness about +2: intermittent, filament-dominated
+is 0.3 to 0.6 and its skewness +1 to +3: intermittent, filament-dominated
 transport, as probes measure.
 
 `confinement` H-mode deepens the flow well until its shear suppresses the

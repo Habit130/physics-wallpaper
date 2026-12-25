@@ -120,9 +120,12 @@
                 : (3.0 * a.xy - 1.5 * b.xy + c.xy / 3.0 + ${f(MODEL.dt)} * (3.0 * a.zw - 3.0 * b.zw + c.zw)) * 6.0 / 11.0;
             vec4 mean = texelFetch(means, ivec2(at.x, 0), 0);
             next = clamp(next, vec2(-9.0, -8.0), vec2(3.0, 8.0));
-            if (texelFetch(burst, ivec2(0), 0).w < 0.5)
-                next = vec2(mix(0.0, ${f(MODEL.floor)}, smoothstep(60.0, 140.0, float(at.x))) + 0.1 * sin(0.2 * float(at.y)), 0.0);
             float right = next.y - C * adiabatic(float(at.x) + 0.5) * (mean.y + next.x - mean.x);
+            // Starting again takes nothing from the past, which may not be finite.
+            if (texelFetch(burst, ivec2(0), 0).w < 0.5) {
+                next = vec2(mix(0.0, ${f(MODEL.floor)}, smoothstep(60.0, 140.0, float(at.x))) + 0.1 * sin(0.2 * float(at.y)), 0.0);
+                right = 0.0;
+            }
             result = vec4(next, right, 1.0);
         }
     `;
@@ -157,7 +160,7 @@
     const BURST = `
         uniform sampler2D means;
         uniform sampler2D burst;
-        uniform vec4 crash;          // threshold, armed, unused, unused
+        uniform vec4 crash;          // threshold, armed, 1 at a start, unused
         out vec4 result;
         void main () {
             vec4 state = texelFetch(burst, ivec2(0), 0);
@@ -172,14 +175,14 @@
             if (drop < 0.62 * crash.x) on = 0.0;
             on *= crash.y;
             float level = state.x + (on - state.x) * (on > state.x ? 0.1 : 0.024);
-            // Far beyond any real potential the steps have failed: start the plane again.
+            // Far beyond any real potential the steps have failed: start the plane
+            // again, and hold it for four steps until the history is clean.
             float worst = 0.0;
             for (int i = 4; i < ${NX}; i += 12) {
                 float mean = abs(texelFetch(means, ivec2(i, 0), 0).y);
                 worst = mean < 1e6 ? max(worst, mean) : 1e6;
             }
-            float sound = worst < 12.0 ? 1.0 : 0.0;
-            result = sound * vec4(level, on, drop, 1.0);
+            result = worst < 12.0 ? vec4(level, on, drop, crash.z > 0.5 ? 1.0 : min(state.w + 0.25, 1.0)) : vec4(0.0);
         }
     `;
 
@@ -202,12 +205,16 @@
         uniform sampler2D right;
         uniform vec4 pick;           // channel of the right side
         out vec4 result;
-        float at_ (ivec2 q) { return inside(q) ? texelFetch(guess, around(q), 0).x : 0.0; }
+        // A guess that is not a sane number counts as none.
+        float at_ (ivec2 q) {
+            float v = inside(q) ? texelFetch(guess, around(q), 0).x : 0.0;
+            return abs(v) < 1e4 ? v : 0.0;
+        }
         void main () {
             ivec2 at = ivec2(gl_FragCoord.xy);
             float b = dot(texelFetch(right, at, 0), pick) * grid.z * grid.z;
             float sum = at_(at + ivec2(1, 0)) + at_(at - ivec2(1, 0)) + at_(at + ivec2(0, 1)) + at_(at - ivec2(0, 1));
-            result = vec4(mix(texelFetch(guess, at, 0).x, (sum - b) / diagonal(at), 0.8), 0.0, 0.0, 1.0);
+            result = vec4(mix(at_(at), (sum - b) / diagonal(at), 0.8), 0.0, 0.0, 1.0);
         }
     `;
     // What is left over, averaged onto the next coarser grid. On coarse grids
@@ -273,22 +280,27 @@
         }
     `;
 
-    // Gas blown in at the pointer: round puffs of density.
+    // Gas blown in at the pointer: round puffs of density, without spin. The past
+    // steps gain the same, so the time scheme sees no jump.
     const PUFF = COMMON + `
         uniform sampler2D fields;
+        uniform sampler2D target;    // the fields, or a past step
+        uniform float past;
         uniform vec4 puffs[${MAX_PUFFS}];      // x, y, radius, amount
         out vec4 result;
         void main () {
-            vec4 c = texelFetch(fields, ivec2(gl_FragCoord.xy), 0);
-            float n = exp(c.x);
+            ivec2 at = ivec2(gl_FragCoord.xy);
+            float N = texelFetch(fields, at, 0).x, n = exp(N);
             for (int i = 0; i < ${MAX_PUFFS}; i++) {
                 if (puffs[i].w <= 0.0) continue;
                 vec2 d = gl_FragCoord.xy - puffs[i].xy;
                 d.y -= float(SIZE.y) * round(d.y / float(SIZE.y));
                 n += puffs[i].w * exp(-dot(d, d) / (puffs[i].z * puffs[i].z));
             }
-            c.x = log(min(n, 2.5));
-            result = c;
+            float gain = log(min(n, 2.5)) - N;
+            result = texelFetch(target, at, 0);
+            result.x += gain;
+            if (past < 0.5) result.y += C * adiabatic(gl_FragCoord.x) * gain;
         }
     `;
 
@@ -314,6 +326,7 @@
         let fields = [0, 1].map(() => full(gl.RGBA32F, gl.NEAREST));
         let phi = [0, 1].map(() => full(gl.RGBA32F, gl.NEAREST));
         const history = [0, 1, 2].map(() => full(gl.RGBA32F, gl.NEAREST));
+        let spare = full(gl.RGBA32F, gl.NEAREST);
         const strips = gpu.target(NX, NY / 16, gl.RGBA32F, gl.NEAREST), means = gpu.target(NX, 1, gl.RGBA32F, gl.NEAREST);
         let burst = [0, 1].map(() => gpu.target(1, 1, gl.RGBA32F, gl.NEAREST));
         const shared = full(gl.RGBA16F);
@@ -370,7 +383,7 @@
             run('start', { ripples: { array }, drive }, fields[0]);
             [...phi, ...history, ...burst].forEach(target => target.clear());
             average();
-            run('burst', { means, burst: burst[0], crash: [1e9, 0, 0, 0] }, burst[1]);
+            run('burst', { means, burst: burst[0], crash: [1e9, 0, 1, 0] }, burst[1]);
             burst.reverse();
             begun = 0;
         }
@@ -378,9 +391,13 @@
         function puff (puffs) {
             const array = new Float32Array(4 * MAX_PUFFS);
             puffs.forEach((p, i) => array.set([p.x, p.y, p.radius, p.amount], 4 * i));
-            run('puff', { fields: fields[0], puffs: { array } }, fields[1]);
+            // The oldest step is about to be overwritten.
+            for (let i = 0; i < 2; i++) {
+                run('puff', { fields: fields[0], target: history[i], past: 1, puffs: { array } }, spare);
+                [history[i], spare] = [spare, history[i]];
+            }
+            run('puff', { fields: fields[0], target: fields[0], past: 0, puffs: { array } }, fields[1]);
             fields.reverse();
-            begun = 0;           // the past no longer fits; one plain step
         }
 
         function advance (steps, drive, crash) {
