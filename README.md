@@ -6,6 +6,7 @@
 
 仓库下 `wallpapers/` 中每个目录均为完全自包含、离线可运行的 Wallpaper Engine `web` 格式壁纸包：
 
+- `wallpapers/aurelia`（**Aurelia**）：深海里的水母一收一放，触须随水流飘动。鼠标划过，浮游生物泛起微光。轻点暗处，水母由近及远依次亮起，光从伞顶漫过伞缘，沿触须流下。
 - `wallpapers/clearwater`（**Clearwater**）：阳光下的一池清水，水波把光折射聚焦成游动的光网，落在瓷砖、细沙或卵石上；可调水深与雨势，移动鼠标划水，点击溅起涟漪。
 - `wallpapers/morphogen`（**Morphogen**）：反应扩散长出的斑点、迷宫与珊瑚纹样，像青花、赤陶浮雕瓷片，缓慢变化不停；移动鼠标抹开纹样，它会自己长回来，拖动种下新的生长点。
 - `wallpapers/murmuration`（**Murmuration**）：黄昏里成千上万只椋鸟在湖面、远山或芦苇荡上空聚散翻卷，偶尔有猎鹰闯入；鼠标经过惊散鸟群，随后自己合拢。

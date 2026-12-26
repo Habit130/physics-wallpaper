@@ -1,0 +1,185 @@
+{
+  "title": "Aurelia",
+  "type": "web",
+  "file": "index.html",
+  "description": "水母在深海中舒展、收拢，微光从伞顶漫过伞缘，沿触须流下。划动鼠标点亮浮游生物，轻点一下，水母便由近及远依次亮起。完全离线运行。",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "section_look": {
+        "order": 0,
+        "text": "ui_pw_section_look",
+        "type": "group"
+      },
+      "color_palette": {
+        "order": 1,
+        "text": "ui_pw_color_palette",
+        "type": "combo",
+        "value": "tide",
+        "options": [
+          {
+            "label": "ui_pw_color_palette_tide",
+            "value": "tide"
+          },
+          {
+            "label": "ui_pw_color_palette_rose_lavender",
+            "value": "rose-lavender"
+          },
+          {
+            "label": "ui_pw_color_palette_ember",
+            "value": "ember"
+          },
+          {
+            "label": "ui_pw_color_palette_moonlit",
+            "value": "moonlit"
+          }
+        ]
+      },
+      "sunbeams": {
+        "order": 2,
+        "text": "ui_pw_sunbeams",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 60
+      },
+      "jelly_count": {
+        "order": 3,
+        "text": "ui_pw_jelly_count",
+        "type": "slider",
+        "min": 1,
+        "max": 12,
+        "step": 1,
+        "fraction": false,
+        "value": 7
+      },
+      "section_motion": {
+        "order": 4,
+        "text": "ui_pw_section_motion",
+        "type": "group"
+      },
+      "flow_vitality": {
+        "order": 5,
+        "text": "ui_pw_flow_vitality",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 40
+      },
+      "pulse_frequency": {
+        "order": 6,
+        "text": "ui_pw_pulse_frequency",
+        "type": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "fraction": false,
+        "value": 50,
+        "condition": "flow_vitality.value > 0"
+      },
+      "section_general": {
+        "order": 7,
+        "text": "ui_pw_section_general",
+        "type": "group"
+      },
+      "mouse_mode": {
+        "order": 8,
+        "text": "ui_pw_mouse_mode",
+        "type": "combo",
+        "value": "hover-drag",
+        "options": [
+          {
+            "label": "ui_pw_mouse_mode_hover_drag",
+            "value": "hover-drag"
+          },
+          {
+            "label": "ui_pw_mouse_mode_drag_only",
+            "value": "drag-only"
+          },
+          {
+            "label": "ui_pw_mouse_mode_off",
+            "value": "off"
+          }
+        ]
+      },
+      "power_mode": {
+        "order": 9,
+        "text": "ui_pw_power_mode",
+        "type": "combo",
+        "value": "balanced",
+        "options": [
+          {
+            "label": "ui_pw_power_mode_eco",
+            "value": "eco"
+          },
+          {
+            "label": "ui_pw_power_mode_balanced",
+            "value": "balanced"
+          },
+          {
+            "label": "ui_pw_power_mode_high",
+            "value": "high"
+          }
+        ]
+      },
+      "initial_seed": {
+        "order": 10,
+        "text": "ui_pw_initial_seed",
+        "type": "textinput",
+        "value": ""
+      }
+    },
+    "localization": {
+      "zh-chs": {
+        "ui_pw_section_look": "画面",
+        "ui_pw_color_palette": "配色",
+        "ui_pw_color_palette_tide": "冰川琥珀",
+        "ui_pw_color_palette_rose_lavender": "玫瑰薰衣草",
+        "ui_pw_color_palette_ember": "琥珀绯红",
+        "ui_pw_color_palette_moonlit": "月银冰蓝",
+        "ui_pw_sunbeams": "光束亮度",
+        "ui_pw_jelly_count": "水母数量",
+        "ui_pw_section_motion": "动态",
+        "ui_pw_flow_vitality": "速度<br><small>0 为静止</small>",
+        "ui_pw_pulse_frequency": "发光频率<br><small>0 为仅点击时触发</small>",
+        "ui_pw_section_general": "互动与性能",
+        "ui_pw_mouse_mode": "鼠标互动",
+        "ui_pw_mouse_mode_hover_drag": "移动与拖动",
+        "ui_pw_mouse_mode_drag_only": "仅拖动",
+        "ui_pw_mouse_mode_off": "关闭",
+        "ui_pw_power_mode": "画质与功耗",
+        "ui_pw_power_mode_eco": "省电",
+        "ui_pw_power_mode_balanced": "均衡",
+        "ui_pw_power_mode_high": "高画质",
+        "ui_pw_initial_seed": "画面种子<br><small>同一文字重现同一画面，留空则每次随机</small>"
+      },
+      "en-us": {
+        "ui_pw_section_look": "Look",
+        "ui_pw_color_palette": "Colors",
+        "ui_pw_color_palette_tide": "Glacier & Amber",
+        "ui_pw_color_palette_rose_lavender": "Rose & Lavender",
+        "ui_pw_color_palette_ember": "Amber & Crimson",
+        "ui_pw_color_palette_moonlit": "Silver & Ice",
+        "ui_pw_sunbeams": "Sunbeam Brightness",
+        "ui_pw_jelly_count": "Jellyfish Count",
+        "ui_pw_section_motion": "Motion",
+        "ui_pw_flow_vitality": "Speed<br><small>0 is still</small>",
+        "ui_pw_pulse_frequency": "Glow Frequency<br><small>At 0 only clicks start a wave</small>",
+        "ui_pw_section_general": "Interaction & Power",
+        "ui_pw_mouse_mode": "Mouse",
+        "ui_pw_mouse_mode_hover_drag": "Move & Drag",
+        "ui_pw_mouse_mode_drag_only": "Drag Only",
+        "ui_pw_mouse_mode_off": "Off",
+        "ui_pw_power_mode": "Quality",
+        "ui_pw_power_mode_eco": "Low Power",
+        "ui_pw_power_mode_balanced": "Balanced",
+        "ui_pw_power_mode_high": "High Quality",
+        "ui_pw_initial_seed": "Seed<br><small>The same text replays the same scene; empty is random</small>"
+      }
+    }
+  }
+}
