@@ -37,7 +37,7 @@ function collectHtmlScripts (htmlText) {
     return scripts;
 }
 
-function createStubWebGL2 ({ failContext = false, failCompile = false } = {}) {
+function createStubWebGL2 ({ failContext = false, failCompile = false, onDraw } = {}) {
     if (failContext) return () => null;
     return function getContext (kind) {
         if (kind !== 'webgl2' && kind !== 'webgl') return null;
@@ -155,7 +155,7 @@ function createStubWebGL2 ({ failContext = false, failCompile = false } = {}) {
             disableVertexAttribArray: noop,
             drawElements: noop,
             drawElementsInstanced: noop,
-            drawArrays: noop,
+            drawArrays: onDraw || noop,
             drawArraysInstanced: noop,
             readPixels: noop,
             fenceSync: () => ({}),
@@ -286,6 +286,39 @@ test('discovers every product wallpaper under wallpapers/', () => {
         'aurelia', 'clearwater', 'event-horizon', 'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity',
         'morphogen', 'murmuration', 'separatrix', 'thunderhead',
     ]);
+});
+
+test('aurelia: speed zero skips settled frames, refreshes on changes and resumes drawing', () => {
+    let draws = 0, now = 0;
+    const pkg = PACKAGES.find(p => p.name === 'aurelia');
+    const { canvas, canvasListeners, window, flushRaf } = bootWallpaperPage(pkg, {
+        glOptions: { onDraw () { draws++; } },
+    });
+    const set = values => window.wallpaperPropertyListener.applyUserProperties(values);
+    function drew () {
+        draws = 0;
+        flushRaf(now += 50);
+        return draws > 0;
+    }
+    set({ flow_vitality: 0 });
+    assert.ok(drew());
+    assert.ok(!drew());
+    set({ color_palette: 'moonlit' });
+    for (let i = 0; i < 30; i++) assert.ok(drew());
+    drew();
+    assert.ok(!drew());
+    set({ jelly_count: 1 });
+    assert.ok(drew());
+    assert.ok(!drew());
+    canvas.clientWidth = 400;
+    assert.ok(drew());
+    assert.ok(!drew());
+    canvasListeners.webglcontextlost({ preventDefault () {} });
+    canvasListeners.webglcontextrestored();
+    assert.ok(drew());
+    assert.ok(!drew());
+    set({ flow_vitality: 40 });
+    assert.ok(drew() && drew());
 });
 
 for (const pkg of PACKAGES) {

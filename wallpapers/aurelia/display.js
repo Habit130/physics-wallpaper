@@ -23,6 +23,7 @@
     };
 
     function blend (from, to, k) {
+        if (k === 1) return to;
         const result = {};
         for (const key in from)
             result[key] = from[key].map((v, i) => v + k*(to[key][i]-v));
@@ -248,6 +249,8 @@
             }
             finish.use({ image: scene, smallGlow: levels[1], mist: levels[3], veil: levels[4] });
             gpu.draw(null);
+            // The shared fader returns the target itself once the transition ends.
+            return palette === PALETTES[settings.color_palette];
         }
         return { draw };
     };

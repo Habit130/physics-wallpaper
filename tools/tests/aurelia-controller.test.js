@@ -99,7 +99,7 @@ test('automatic waves follow the frequency slider', () => {
         return Infinity;
     }
     const normal = firstWave(50);
-    assert.ok(normal > 0 && normal <= 60);
+    assert.ok(normal >= 5 && normal <= 9 + 1/30);
     assert.ok(firstWave(100) < normal);
     assert.equal(firstWave(0), Infinity);
 });
