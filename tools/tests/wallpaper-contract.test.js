@@ -154,6 +154,7 @@ function createStubWebGL2 ({ failContext = false, failCompile = false } = {}) {
             enableVertexAttribArray: noop,
             disableVertexAttribArray: noop,
             drawElements: noop,
+            drawElementsInstanced: noop,
             drawArrays: noop,
             drawArraysInstanced: noop,
             readPixels: noop,
@@ -282,7 +283,8 @@ const PACKAGES = discoverProductPackages();
 
 test('discovers every product wallpaper under wallpapers/', () => {
     assert.deepEqual(PACKAGES.map(p => p.name), [
-        'clearwater', 'event-horizon', 'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity', 'morphogen', 'murmuration', 'separatrix', 'thunderhead',
+        'aurelia', 'clearwater', 'event-horizon', 'fluid-drift', 'fluid-flow', 'fluid-storm', 'fluid-vorticity',
+        'morphogen', 'murmuration', 'separatrix', 'thunderhead',
     ]);
 });
 

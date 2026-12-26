@@ -18,7 +18,7 @@
 
 `Separatrix` 求解等离子体的漂移约化流体方程，介质与体制均独立成包：密度由芯部补给、沿开放磁力线流失，曲率驱动交换湍流，因此不设 `dye_source` 与 `flow_pattern`；`viewpoint`、`confinement`、`heating` 为其专属参数。
 
-**非流体壁纸**（目前为 `Clearwater`、`Morphogen`、`Murmuration`、`Thunderhead` 与 `Event Horizon`）不求解流体方程，第 2–4 层不适用，只按第 1 层“介质”（水面波与折射光、反应扩散、鸟群、体积云、弯曲时空中的光）与第 5 层归类，每种介质各自成包。它们沿用全部横切控件的键名与语义，其中 `flow_vitality` 控制场景自身的时间流速（0 为静止）；`time_of_day`、`lightning_frequency`、`view_tilt`、`size`、`placement`、`pool_floor`、`water_depth`、`rainfall`、`pattern_size`、`relief`、`growth_pattern`、`landscape`、`flock_size`、`cohesion` 属于专属参数，按第 5 节归入所属分组。
+**非流体壁纸**（目前为 `Aurelia`、`Clearwater`、`Morphogen`、`Murmuration`、`Thunderhead` 与 `Event Horizon`）不求解流体方程，第 2–4 层不适用，只按第 1 层“介质”（水母群、水面波与折射光、反应扩散、鸟群、体积云、弯曲时空中的光）与第 5 层归类，每种介质各自成包。它们沿用全部横切控件的键名与语义，其中 `flow_vitality` 控制场景自身的时间流速（0 为静止）。`sunbeams`、`jelly_count`、`pulse_frequency`、`time_of_day`、`lightning_frequency`、`view_tilt`、`size`、`placement`、`pool_floor`、`water_depth`、`rainfall`、`pattern_size`、`relief`、`growth_pattern`、`landscape`、`flock_size`、`cohesion` 属于专属参数，按第 5 节归入所属分组。
 
 ## 2. 三条分类规则
 
@@ -47,6 +47,7 @@
 | `wallpapers/fluid-storm` | Fluid Storm | 开放耗散染料（Silk Dye） | 强迫耗散湍流态 | `soft-drops` / `drops-lightning`（默认）/ `lightning-only`，另设 `lightning_frequency` 独立调节自动闪电频率 | 固定为高速随机湍流（暂不设单选项控件） | 7 |
 | `wallpapers/fluid-drift` | Fluid Drift | 守恒双色相分离（Marbling） | 平静阻尼态 | 无（守恒介质） | `random-cycle`（默认）+ 4 个平静解析流场 | 10 |
 | `wallpapers/fluid-vorticity` | Fluid Vorticity | 无染料，显示涡量、速率或局部涡量平方的一半 | 周期受迫湍流 | 无 | 固定为频带随机外力，可调尺度与强度 | 12 |
+| `wallpapers/aurelia` | Aurelia | 水母群（伞体收缩与触须摆动） | 不适用 | 无（`pulse_frequency` 调节自动发光频率） | 无，水母随伞体收缩游动，触须随水流摆动 | 8 |
 | `wallpapers/clearwater` | Clearwater | 水面波与折射光（波动方程高度场） | 不适用 | 无（`rainfall` 调节雨滴频率） | 无，固定涌浪叠加雨滴与鼠标涟漪 | 8 |
 | `wallpapers/morphogen` | Morphogen | 反应扩散（Gray–Scott 双组分） | 不适用 | 无，自动萌发新的生长点 | 无（`growth_pattern` 选择纹样类型） | 8 |
 | `wallpapers/murmuration` | Murmuration | 鸟群（七邻居集群模型） | 不适用 | 无，猎鹰定时闯入 | 无（`cohesion` 控制聚散） | 8 |
